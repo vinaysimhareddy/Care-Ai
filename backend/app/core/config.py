@@ -40,9 +40,9 @@ class Settings(BaseSettings):
 
     # CORS
     ALLOWED_ORIGINS: Union[List[str], str] = [
-        "http://localhost:5173",
+        "http://localhost:5174",
         "http://localhost:3000",
-        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5174",
         "http://127.0.0.1:3000",
     ]
 
@@ -55,7 +55,8 @@ class Settings(BaseSettings):
         or ""
     )
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-    AI_MODEL_NAME: str = os.getenv("AI_MODEL_NAME", "gemini-1.5-flash")
+    AI_MODEL_NAME: str = os.getenv("AI_MODEL_NAME", "gemini-3.5-flash")
+    RAG_EMBEDDING_MODEL: str = "gemini-embedding-001"
 
     def get_cors_origins(self) -> List[str]:
         """Parse ALLOWED_ORIGINS into a clean list of strings."""
@@ -65,7 +66,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         case_sensitive=True,
-        env_file=(".env", "../.env"),
+        env_file=(".env", "../.env", "backend/.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )

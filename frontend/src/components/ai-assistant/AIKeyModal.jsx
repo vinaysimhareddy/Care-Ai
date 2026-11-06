@@ -295,7 +295,7 @@ export function AIKeyModal({ isOpen, onClose, onConfigUpdated }) {
               </button>
             </div>
             <p style={{ fontSize: '0.75rem', color: 'var(--secondary-500)', marginTop: '0.375rem' }}>
-              Your API key is saved directly to your server environment and used strictly for generating real-time clinical responses.
+              This admin-only setting applies to the current server process. For persistent deployment configuration, set GEMINI_API_KEY in the backend environment.
             </p>
           </div>
 

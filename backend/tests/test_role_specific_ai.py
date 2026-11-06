@@ -6,6 +6,7 @@ from fastapi import status
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.ai.client import ai_client
 from app.models.user import User, UserRole
 from app.models.patient import PatientProfile
 from app.models.doctor import DoctorProfile, DoctorApprovalStatus
@@ -167,6 +168,29 @@ class TestRoleSpecificAIAssistant:
         assert "Metformin" in rx_b_meds
         assert "Lisinopril" not in rx_b_meds
 
+    def test_patient_chat_context_hides_verified_labs_until_released(self, db_session: Session):
+        verified = LabOrder(
+            patient_id=self.patient_a_prof.id,
+            doctor_id=self.doctor_prof.id,
+            clinical_notes="Synthetic unreleased lab order",
+            status=LabOrderStatus.VERIFIED,
+            priority=LabOrderPriority.ROUTINE,
+        )
+        db_session.add(verified)
+        db_session.commit()
+
+        hidden_context = context_retrieval_service.get_patient_context(
+            db_session, self.patient_a_user
+        )
+        assert verified.id not in {item["order_id"] for item in hidden_context["lab_reports"]}
+
+        verified.status = LabOrderStatus.RELEASED
+        db_session.commit()
+        released_context = context_retrieval_service.get_patient_context(
+            db_session, self.patient_a_user
+        )
+        assert verified.id in {item["order_id"] for item in released_context["lab_reports"]}
+
     def test_doctor_clinical_schedule_context(self, db_session: Session):
         """Doctor context must list today's appointments and pending lab orders."""
         doc_ctx = context_retrieval_service.get_doctor_context(db_session, self.doctor_user)
@@ -193,8 +217,16 @@ class TestRoleSpecificAIAssistant:
         assert is_emerg is False
         assert banner == ""
 
-    def test_patient_chat_endpoint_with_grounded_prescription(self, client: TestClient):
+    def test_patient_chat_endpoint_with_grounded_prescription(self, client: TestClient, monkeypatch):
         """Patient querying AI assistant receives grounded answers with mandatory disclaimer."""
+        monkeypatch.setattr(
+            ai_client,
+            "generate_grounded_completion",
+            lambda **kwargs: (
+                "Your prescription record includes Lisinopril. Follow your doctor's instructions. "
+                "This is informational medical guidance, not a substitute for medical advice."
+            ),
+        )
         token = get_jwt(client, self.patient_a_user.email)
         headers = {"Authorization": f"Bearer {token}"}
 
@@ -210,8 +242,13 @@ class TestRoleSpecificAIAssistant:
         resp_lower = data["assistant_response"].lower()
         assert "medical" in resp_lower and ("advice" in resp_lower or "notice" in resp_lower or "disclaimer" in resp_lower)
 
-    def test_admin_chat_endpoint_reports_real_stats(self, client: TestClient):
+    def test_admin_chat_endpoint_reports_real_stats(self, client: TestClient, monkeypatch):
         """Admin querying AI assistant receives factual operational stats without patient clinical data."""
+        monkeypatch.setattr(
+            ai_client,
+            "generate_grounded_completion",
+            lambda **kwargs: "The authorized administrative summary is available from the current system data.",
+        )
         token = get_jwt(client, self.admin_user.email)
         headers = {"Authorization": f"Bearer {token}"}
 

@@ -1,9 +1,9 @@
 from typing import Any, Dict, List
-from fastapi import APIRouter, Depends, Query, status, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, Query, status, UploadFile, File, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_current_active_user, get_current_admin_user
 from app.models.user import User, UserRole
 from app.models.patient import PatientProfile
 from app.models.doctor import DoctorProfile, DoctorApprovalStatus
@@ -20,6 +20,7 @@ from app.schemas.ai_assistant import (
     AIConfigRead,
     AIConfigUpdate,
 )
+from app.schemas.rag import KnowledgeSourceCreate, KnowledgeSourceRead
 from app.schemas.prescription_upload import (
     PrescriptionMedicationItem,
     PrescriptionExtractionDraft,
@@ -27,6 +28,7 @@ from app.schemas.prescription_upload import (
     PrescriptionConfirmResponse,
 )
 from app.services.ai_assistant_service import ai_assistant_service
+from app.services.rag_service import rag_service
 
 router = APIRouter(prefix="/ai-assistant", tags=["CareAI Assistant"])
 
@@ -142,7 +144,7 @@ def get_ai_config(
 )
 def update_ai_config(
     payload: AIConfigUpdate,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_admin_user),
 ) -> Dict[str, Any]:
     """
     Set or clear Gemini API key dynamically.
@@ -151,27 +153,78 @@ def update_ai_config(
     key = payload.api_key.strip()
     ai_client.set_gemini_key(key)
 
-    # Try updating backend/.env file so key persists across server restarts
-    try:
-        from pathlib import Path
-        import re
-        env_path = Path(__file__).resolve().parent.parent.parent.parent / ".env"
-        if env_path.exists():
-            content = env_path.read_text(encoding="utf-8")
-            if "GEMINI_API_KEY=" in content:
-                new_content = re.sub(r'GEMINI_API_KEY="[^"]*"', f'GEMINI_API_KEY="{key}"', content)
-                if new_content == content:
-                    new_content = re.sub(r"GEMINI_API_KEY=.*", f'GEMINI_API_KEY="{key}"', content)
-                env_path.write_text(new_content, encoding="utf-8")
-    except Exception:
-        pass
-
     status_data = ai_client.get_status()
     return {
         "status": "success",
         "message": "Gemini API key updated successfully." if key else "Reset to CareAI Clinical Intelligence Engine.",
         "config": status_data,
     }
+
+
+def _knowledge_source_read(source, chunk_count: int) -> KnowledgeSourceRead:
+    return KnowledgeSourceRead(
+        source_key=source.source_key,
+        title=source.title,
+        citation=source.citation,
+        approval_basis=source.approval_basis,
+        content_sha256=source.content_sha256,
+        allowed_roles=source.allowed_roles,
+        approved_by_user_id=source.approved_by_user_id,
+        deactivated_by_user_id=source.deactivated_by_user_id,
+        is_active=source.is_active,
+        deactivated_at=source.deactivated_at,
+        created_at=source.created_at,
+        chunk_count=chunk_count,
+    )
+
+
+@router.get(
+    "/knowledge-sources",
+    response_model=List[KnowledgeSourceRead],
+    summary="List approved knowledge source metadata",
+)
+def list_knowledge_sources(
+    current_user: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+) -> List[KnowledgeSourceRead]:
+    """List source metadata without returning indexed text or embeddings."""
+    return [
+        _knowledge_source_read(source, chunk_count)
+        for source, chunk_count in rag_service.list_sources(db)
+    ]
+
+
+@router.post(
+    "/knowledge-sources",
+    response_model=KnowledgeSourceRead,
+    summary="Ingest an admin-approved non-patient knowledge source",
+)
+def add_knowledge_source(
+    payload: KnowledgeSourceCreate,
+    response: Response,
+    current_user: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+) -> KnowledgeSourceRead:
+    """Embed and store text for only the roles explicitly approved by the admin."""
+    source, chunk_count, created = rag_service.add_approved_source(
+        db, current_user, payload
+    )
+    response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    return _knowledge_source_read(source, chunk_count)
+
+
+@router.delete(
+    "/knowledge-sources/{source_key}",
+    response_model=KnowledgeSourceRead,
+    summary="Deactivate a knowledge source without deleting its metadata",
+)
+def deactivate_knowledge_source(
+    source_key: str,
+    current_user: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+) -> KnowledgeSourceRead:
+    source = rag_service.deactivate_source(db, current_user, source_key)
+    return _knowledge_source_read(source, len(source.chunks))
 
 
 @router.post(

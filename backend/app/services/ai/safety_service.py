@@ -38,6 +38,19 @@ EMERGENCY_PATTERNS = [
     r"\bwant to die\b",
     r"\bself[\s-]harm\b",
     r"\bseizure\b",
+    r"\b(?:sudden(?:ly)?|explosive|worst(?: headache)?(?: of my life)?)\s+(?:very\s+)?severe\s+(?:headache|head pain)\b",
+    r"\bworst headache of my life\b",
+    r"\b(?:headache|head pain)\b.{0,80}\b(?:after|following)\b.{0,30}\b(?:head injury|hit my head|head trauma)\b",
+    r"\b(?:fever|high temperature)\b.{0,50}\bstiff neck\b",
+    r"\b(?:sudden(?:ly)?\s+)?confusion\b",
+    r"\b(?:suddenly\s+(?:feel|became)\s+)?confused\b",
+    r"\b(?:faint(?:ed|ing)?|loss of consciousness)\b",
+    r"\bweakness on one side\b",
+    r"\b(?:sudden\s+)?(?:loss of vision|vision loss|blindness)\b",
+    r"\b(?:vomit(?:ing)?|throw(?:ing)?\s+up)\s+blood\b",
+    r"\b(?:severe|acute|intense)\s+abdominal pain\b",
+    r"\b(?:blue|bluish)\s+lips\b",
+    r"\bcyanosis\b",
 ]
 
 EMERGENCY_NOTICE = (

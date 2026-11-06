@@ -76,7 +76,7 @@ ALGORITHM="HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES="1440"
 
 # CORS (Whitelist your Vercel frontend URL)
-ALLOWED_ORIGINS="https://care-ai-saa-s.vercel.app,https://care-ai-saa-s-git-main-pillu212006-4156s-projects.vercel.app,http://localhost:5173"
+ALLOWED_ORIGINS="https://care-ai-saa-s.vercel.app,https://care-ai-saa-s-git-main-pillu212006-4156s-projects.vercel.app,http://localhost:5174"
 
 # AI Integration
 AI_PROVIDER="gemini"

@@ -6,20 +6,12 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.api.api import api_router
-from app.database.base import Base
-from app.database.session import engine
 from app.utils.logger import app_logger
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application startup and shutdown lifespan context."""
-    app_logger.info("Initializing database tables...")
-    try:
-        Base.metadata.create_all(bind=engine)
-        app_logger.info("Database tables initialized successfully.")
-    except Exception as exc:
-        app_logger.error(f"Error creating database tables: {exc}")
     yield
     app_logger.info("Application shutdown complete.")
 
@@ -38,8 +30,8 @@ app = FastAPI(
 origins = settings.get_cors_origins()
 allowed_origins = list(set([
     *origins,
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     "https://care-ai-saa-s.vercel.app",
@@ -88,7 +80,12 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """Global fallback exception handler."""
-    app_logger.error(f"Unhandled exception on {request.method} {request.url}: {exc}")
+    app_logger.error(
+        "Unhandled exception on %s %s (%s).",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+    )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": "Internal server error occurred. Please contact support."},

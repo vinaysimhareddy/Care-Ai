@@ -5,7 +5,7 @@
 ![React](https://img.shields.io/badge/React-18%2F19-61DAFB?logo=react)
 ![Vite](https://img.shields.io/badge/Vite-5.4%2B-646CFF?logo=vite)
 ![Google Gemini](https://img.shields.io/badge/AI-Google%20Gemini%201.5%20Flash-4285F4?logo=google)
-![Tests](https://img.shields.io/badge/Tests-165%2F165%20Passing-success)
+![Tests](https://img.shields.io/badge/Tests-264%2F264%20Passing-success)
 ![Production Build](https://img.shields.io/badge/Production%20Build-Passing-success)
 [![Vercel Deployment](https://img.shields.io/badge/Vercel-care--ai--saa--s.vercel.app-blue?logo=vercel)](https://care-ai-saa-s.vercel.app)
 [![Render Backend](https://img.shields.io/badge/Render-careai--backend--e35r-46E3B7?logo=render)](https://careai-backend-e35r.onrender.com)
@@ -89,7 +89,7 @@ CareAI solves these issues through a unified SaaS architecture:
 - **Database & Migration:** SQLAlchemy 2.0 ORM, SQLite (Dev/Testing) / PostgreSQL (Production), Alembic.
 - **Authentication & Security:** OAuth2 Bearer, Stateless JWT (HS256), Passlib (Bcrypt password hashing).
 - **AI Intelligence:** Google Gemini 1.5 Flash (`google-genai`), custom prompt engineering, deterministic triage rules.
-- **Testing:** Pytest 9.1+, HTTPX / Starlette TestClient (165 Automated Tests).
+- **Testing:** Pytest, HTTPX / Starlette TestClient (264 automated tests).
 
 ---
 
@@ -137,7 +137,7 @@ ai-healthcare-saas/
 │   │   └── main.py              # FastAPI application entry point
 │   ├── migrations/              # Alembic migration scripts
 │   ├── scripts/                 # Verification and live audit scripts
-│   ├── tests/                   # 165 automated pytest unit and integration tests
+│   ├── tests/                   # 264 pytest unit and integration tests
 │   ├── requirements.txt         # Python dependencies
 │   └── seed.py                  # Demo database seeder
 │
@@ -174,31 +174,21 @@ cd CareAI-SaaS
 ## 11. Environment Variables Setup
 
 ### Backend (`backend/.env`)
-Create `backend/.env` from the template:
-```ini
-PROJECT_NAME="CareAI Healthcare SaaS Platform"
-ENVIRONMENT="development"
-DEBUG=True
-DATABASE_URL="sqlite:///./healthcare_dev.db"
-SECRET_KEY="replace_with_a_secure_random_jwt_secret_in_production"
-ALGORITHM="HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES=1440
+Copy `backend/.env.example` to `backend/.env`, then replace the secret placeholders locally. Never commit `.env`.
 
-# AI Configuration (Optional for mock fallback, required for live Gemini)
-AI_PROVIDER="gemini"
-GEMINI_API_KEY="your_google_gemini_api_key_here"
-AI_MODEL_NAME="gemini-1.5-flash"
-```
+Backend configuration names: `DATABASE_URL`, `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `ENVIRONMENT`, `DEBUG`, `ALLOWED_ORIGINS`, `AI_PROVIDER`, `GEMINI_API_KEY`, `AI_MODEL_NAME`, and `RAG_EMBEDDING_MODEL`.
 
 ### Frontend (`frontend/.env`)
 Create `frontend/.env`:
 ```ini
-VITE_API_URL=http://127.0.0.1:8000/api/v1
+VITE_API_URL=http://127.0.0.1:8001/api/v1
 ```
 
 ---
 
 ## 12. Database Setup & Seeding
+
+The full Alembic chain requires PostgreSQL; it contains PostgreSQL-specific enum and catalog operations. The SQLite URL in `backend/.env.example` is suitable for isolated tests, not for initializing the complete schema. For local runtime use, configure `backend/.env` to point to a local PostgreSQL database, verify that target locally, and run Alembic before seeding. Do not use a Neon or other shared database unless you have explicitly confirmed it is the intended target.
 
 ```bash
 # Navigate to backend directory
@@ -216,6 +206,9 @@ source .venv/bin/activate
 # Install dependencies
 pip install -r requirements.txt
 
+# From backend, after confirming DATABASE_URL points to the intended local PostgreSQL database
+python -m alembic upgrade head
+
 # Seed rich connected demo data
 python seed.py
 ```
@@ -227,11 +220,11 @@ python seed.py
 ```bash
 cd backend
 .venv\Scripts\activate
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
 ```
-- **Backend API:** `http://127.0.0.1:8000`
-- **Interactive Swagger Docs:** `http://127.0.0.1:8000/docs`
-- **Health Probe:** `http://127.0.0.1:8000/api/health`
+- **Backend API:** `http://127.0.0.1:8001`
+- **Interactive Swagger Docs:** `http://127.0.0.1:8001/docs`
+- **Health Probe:** `http://127.0.0.1:8001/api/health`
 
 ---
 
@@ -242,7 +235,7 @@ cd frontend
 npm install
 npm run dev
 ```
-- **Frontend App:** `http://localhost:5173`
+- **Frontend App:** `http://localhost:5174`
 
 ---
 
@@ -252,12 +245,20 @@ npm run dev
 cd backend
 .venv\Scripts\activate
 
-# Run complete 165 automated tests
-python -m pytest
+# Run the complete backend suite
+python -m pytest -q
+
+# Run role-isolation, source-management, abstention and citation tests
+python -m pytest -q tests/test_rag_api.py tests/test_rag_service.py
+
+# Repeat the fake-provider chat request -> role-filtered retrieval -> cited response flow
+python -m pytest -q tests/test_rag_api.py::test_chat_round_trip_filters_by_role_and_returns_citation
 
 # Run live master integration audit (89 checks)
 python -m scripts.final_verification_audit
 ```
+
+The RAG tests monkeypatch embedding and generation calls; they do not contact Gemini. The API tests use the in-memory SQLite fixture. On Windows, Starlette `TestClient` needs a local socket pair; run these tests in an environment where localhost loopback is permitted.
 
 ---
 
@@ -276,10 +277,21 @@ python -m scripts.final_verification_audit
 ---
 
 ## 17. AI Integration Setup
-CareAI uses the Google Gemini 1.5 Flash API for conversational intelligence, prescription safety screening, and medical report summarization.
-1. Obtain an API key from [Google AI Studio](https://aistudio.google.com/).
-2. Set `GEMINI_API_KEY=your_key_here` in `backend/.env`.
-3. If no key is supplied, CareAI operates in controlled fallback mode: clinical operations continue normally, while AI endpoints return a structured HTTP 503 service unavailable response with user-friendly notices.
+CareAI uses the existing Gemini generation integration and Gemini embeddings for role-scoped retrieval. The chat request retrieves approved, role-permitted source chunks and current role-authorized database context before generation. It returns source citations when approved sources are used and abstains when neither approved retrieval nor authorized live context is available.
+
+Set `GEMINI_API_KEY` in the backend environment to enable Gemini embeddings and live generation. The admin-only runtime key setting applies to the current server process; persistent production configuration belongs in the hosting provider's environment settings.
+
+RAG setup:
+
+1. Apply the Alembic revisions during a separately approved deployment. The new RAG revision adds source and chunk tables using portable JSON embeddings; it does not require pgvector or a new Python dependency.
+2. As an administrator, add approved non-patient material through `POST /api/v1/ai-assistant/knowledge-sources`. Supply a stable versioned `source_key`, source title and citation, the approval basis, the permitted roles, source text, and `attests_no_patient_data: true`.
+3. Use `GET /api/v1/ai-assistant/knowledge-sources` to review metadata and `DELETE /api/v1/ai-assistant/knowledge-sources/{source_key}` to deactivate a source. Deactivation preserves source metadata and content but removes it from retrieval.
+
+The ingestion endpoint does not read patient uploads or medical-document records. Only add material whose provenance and permissions have been reviewed. Source text and chat queries are sent to Gemini for embedding; confirm your organization's provider and privacy requirements before production use. Retrieval ranks all permitted chunks in Python, which is suitable for a small corpus but should be migrated to an indexed vector store if corpus size or latency requires it.
+
+No approved knowledge corpus is included in the repository. Until administrators ingest and review sources, document retrieval will return no evidence and the chatbot will abstain unless authorized live application context is available. The no-patient-data attestation is an administrative control, not automated PHI detection.
+
+For the patient chat-to-doctor booking flow, local setup, synthetic test command, endpoint examples, and known verification limits, see [the local workflow runbook](docs/patient_chat_rag_booking_workflow.md). The repeatable fake-provider service integration test is `python -m pytest -q tests/test_patient_chat_booking_flow.py` from `backend/`.
 
 ---
 

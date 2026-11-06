@@ -9,6 +9,8 @@ from app.models.patient import PatientProfile
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.availability import DoctorAvailability, DoctorUnavailableDate
 from app.core.security import get_password_hash, create_access_token
+from app.services.doctor_service import doctor_service
+from app.services.availability_service import availability_service
 
 
 def create_user_with_role(
@@ -52,6 +54,86 @@ def get_token_header(user: User) -> dict:
     """Generate bearer token headers."""
     token = create_access_token(subject=str(user.id), role=user.role.value)
     return {"Authorization": f"Bearer {token}"}
+
+
+def test_doctor_search_matches_approved_profile_expertise_only(db_session: Session):
+    approved = create_user_with_role(
+        db_session, "doctor-search-approved@example.com", UserRole.DOCTOR, "Dr. Approved"
+    )
+    pending = create_user_with_role(
+        db_session,
+        "doctor-search-pending@example.com",
+        UserRole.DOCTOR,
+        "Dr. Pending",
+        approval_status=DoctorApprovalStatus.PENDING,
+    )
+    approved_profile = db_session.query(DoctorProfile).filter_by(user_id=approved.id).one()
+    pending_profile = db_session.query(DoctorProfile).filter_by(user_id=pending.id).one()
+    approved_profile.bio = "Provides care for migraine and recurring headache concerns."
+    pending_profile.bio = "Provides care for migraine concerns."
+    db_session.commit()
+
+    results = doctor_service.list_approved_doctors(db_session, search="migraine")
+
+    assert [profile.id for profile in results] == [approved_profile.id]
+
+
+def test_doctor_search_matches_doctor_name_for_approved_doctors(db_session: Session):
+    approved = create_user_with_role(
+        db_session, "doctor-name-approved@example.com", UserRole.DOCTOR, "Dr. Sarah Specialist"
+    )
+    pending = create_user_with_role(
+        db_session,
+        "doctor-name-pending@example.com",
+        UserRole.DOCTOR,
+        "Dr. Sarah Pending",
+        approval_status=DoctorApprovalStatus.PENDING,
+    )
+    approved_profile = db_session.query(DoctorProfile).filter_by(user_id=approved.id).one()
+    pending_profile = db_session.query(DoctorProfile).filter_by(user_id=pending.id).one()
+
+    results = doctor_service.list_approved_doctors(db_session, search="Sarah")
+
+    assert [profile.id for profile in results] == [approved_profile.id]
+
+
+
+def test_live_slot_service_excludes_a_current_pending_appointment(db_session: Session):
+    doctor = create_user_with_role(
+        db_session, "doctor-live-slots@example.com", UserRole.DOCTOR, "Dr. Live Slots"
+    )
+    patient = create_user_with_role(
+        db_session, "patient-live-slots@example.com", UserRole.PATIENT, "Patient Live Slots"
+    )
+    doctor_profile = db_session.query(DoctorProfile).filter_by(user_id=doctor.id).one()
+    patient_profile = db_session.query(PatientProfile).filter_by(user_id=patient.id).one()
+    target_date = date.today() + timedelta(days=1)
+    db_session.add(
+        DoctorAvailability(
+            doctor_id=doctor_profile.id,
+            day_of_week=target_date.weekday(),
+            start_time=time(9, 0),
+            end_time=time(10, 0),
+            slot_duration_minutes=30,
+            is_active=True,
+        )
+    )
+    db_session.add(
+        Appointment(
+            patient_id=patient_profile.id,
+            doctor_id=doctor_profile.id,
+            scheduled_start=datetime.combine(target_date, time(9, 30)),
+            scheduled_end=datetime.combine(target_date, time(10, 0)),
+            status=AppointmentStatus.PENDING,
+            reason="Synthetic scheduling test",
+        )
+    )
+    db_session.commit()
+
+    result = availability_service.get_available_slots(db_session, doctor_profile.id, target_date)
+
+    assert result.available_slots == ["09:00"]
+    assert result.slot_duration_minutes == 30
 
 
 # ---------------------------------------------------------------------------

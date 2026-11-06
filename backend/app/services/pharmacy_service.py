@@ -2,7 +2,7 @@
 from datetime import datetime, date, time, timezone
 from typing import List, Optional, Tuple, Dict, Any
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, and_, false
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
@@ -18,6 +18,67 @@ from app.schemas.pharmacy import (
 )
 from app.schemas.ai import AISafetyReportResponse
 from app.services.notification_service import notification_service
+from app.models.assignment import (
+    AssignmentType,
+    PharmacyAssignmentPurpose,
+)
+from app.services.assignment_service import assignment_service
+
+
+_PHARMACY_PURPOSE_STATUSES = {
+    PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION: {
+        PrescriptionStatus.PRESCRIBED,
+        PrescriptionStatus.UNDER_REVIEW,
+    },
+    PharmacyAssignmentPurpose.DISPENSE_PRESCRIPTION: {PrescriptionStatus.READY},
+}
+
+
+def _pharmacy_scope_filter(scope):
+    clauses = []
+    for prescription_id, purposes in scope.items():
+        eligible_statuses = set()
+        for purpose in purposes:
+            eligible_statuses.update(_PHARMACY_PURPOSE_STATUSES.get(purpose, set()))
+        if eligible_statuses:
+            clauses.append(
+                and_(
+                    Prescription.id == prescription_id,
+                    Prescription.status.in_(eligible_statuses),
+                )
+            )
+    return or_(*clauses) if clauses else false()
+
+
+def _prescription_read_purpose(prescription: Prescription):
+    if prescription.status in {
+        PrescriptionStatus.PRESCRIBED,
+        PrescriptionStatus.UNDER_REVIEW,
+    }:
+        return PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION
+    if prescription.status == PrescriptionStatus.READY:
+        return PharmacyAssignmentPurpose.DISPENSE_PRESCRIPTION
+    # The operational response includes clinical details. Historical review
+    # remains unavailable here until there is a minimum-necessary read view.
+    return None
+
+
+def _require_pharmacy_assignment(
+    db: Session, prescription_id: int, user: User, purpose: PharmacyAssignmentPurpose
+):
+    try:
+        return assignment_service.authorize_pharmacy_assignment(
+            db, user, prescription_id, purpose
+        )
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_403_FORBIDDEN and exc.detail == (
+            "A current assignment for this exact operation is required."
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Prescription not found.",
+            ) from exc
+        raise
 
 
 class PharmacyService:
@@ -28,23 +89,43 @@ class PharmacyService:
         """Compute live operational metrics and pending dispensation items for the pharmacy workspace."""
         today = date.today()
         day_start = datetime.combine(today, time.min)
+        is_admin = pharmacy_user.role == UserRole.ADMIN
+        if is_admin:
+            scope = None
+            operational_ids = None
+        elif pharmacy_user.role == UserRole.PHARMACY_STAFF:
+            scope = assignment_service.get_pharmacy_assignment_scope(db, pharmacy_user)
+            operational_ids = {
+                prescription_id
+                for prescription_id, purposes in scope.items()
+                if purposes.intersection(
+                    set(PharmacyAssignmentPurpose)
+                    - {PharmacyAssignmentPurpose.HISTORICAL_REVIEW}
+                )
+            }
+        else:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
+        def scoped(query):
+            return query if scope is None else query.filter(_pharmacy_scope_filter(scope))
 
         # 1. Real SQL count queries
-        pending_prescribed = (
-            db.query(func.count(Prescription.id))
-            .filter(Prescription.status == PrescriptionStatus.PRESCRIBED)
-            .scalar() or 0
-        )
-        under_review = (
-            db.query(func.count(Prescription.id))
-            .filter(Prescription.status == PrescriptionStatus.UNDER_REVIEW)
-            .scalar() or 0
-        )
-        ready_for_pickup = (
-            db.query(func.count(Prescription.id))
-            .filter(Prescription.status == PrescriptionStatus.READY)
-            .scalar() or 0
-        )
+        pending_prescribed = scoped(
+            db.query(func.count(Prescription.id)).filter(
+                Prescription.status == PrescriptionStatus.PRESCRIBED
+            )
+        ).scalar() or 0
+        under_review = scoped(
+            db.query(func.count(Prescription.id)).filter(
+                Prescription.status == PrescriptionStatus.UNDER_REVIEW
+            )
+        ).scalar() or 0
+        ready_for_pickup = scoped(
+            db.query(func.count(Prescription.id)).filter(
+                Prescription.status == PrescriptionStatus.READY
+            )
+        ).scalar() or 0
+        # Terminal history is not exposed through the operational staff dashboard.
         dispensed_today = (
             db.query(func.count(Prescription.id))
             .filter(
@@ -52,23 +133,27 @@ class PharmacyService:
                 Prescription.dispensed_at >= day_start,
             )
             .scalar() or 0
-        )
+        ) if is_admin else 0
         total_dispensed = (
             db.query(func.count(Prescription.id))
             .filter(Prescription.status == PrescriptionStatus.DISPENSED)
             .scalar() or 0
-        )
+        ) if is_admin else 0
 
         # High-risk safety alerts count
-        high_risk_alerts = (
+        high_risk_query = (
             db.query(func.count(AIAnalysisReport.id))
             .filter(
                 AIAnalysisReport.overall_risk_level.in_(
                     [InteractionSeverity.HIGH, InteractionSeverity.CRITICAL]
                 )
             )
-            .scalar() or 0
         )
+        if scope is not None:
+            high_risk_query = high_risk_query.filter(
+                AIAnalysisReport.prescription_id.in_(operational_ids)
+            )
+        high_risk_alerts = high_risk_query.scalar() or 0
 
         # 2. Recent Active Prescriptions Queue (Latest 10 non-dispensed / recently updated)
         recent_prescriptions_query = (
@@ -80,9 +165,9 @@ class PharmacyService:
                 joinedload(Prescription.ai_reports),
             )
             .order_by(Prescription.created_at.desc())
-            .limit(10)
         )
-        recent_models = recent_prescriptions_query.all()
+        recent_prescriptions_query = scoped(recent_prescriptions_query)
+        recent_models = recent_prescriptions_query.limit(10).all()
 
         recent_items = []
         for rx in recent_models:
@@ -123,6 +208,7 @@ class PharmacyService:
     @staticmethod
     def get_pharmacy_queue(
         db: Session,
+        current_user: User,
         status_filter: Optional[PrescriptionStatus] = None,
         search: Optional[str] = None,
         risk_level: Optional[InteractionSeverity] = None,
@@ -139,6 +225,12 @@ class PharmacyService:
                 joinedload(Prescription.ai_reports),
             )
         )
+
+        if current_user.role == UserRole.PHARMACY_STAFF:
+            scope = assignment_service.get_pharmacy_assignment_scope(db, current_user)
+            query = query.filter(_pharmacy_scope_filter(scope))
+        elif current_user.role != UserRole.ADMIN:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
         if status_filter:
             query = query.filter(Prescription.status == status_filter)
@@ -226,6 +318,12 @@ class PharmacyService:
                 detail=f"Prescription #{prescription_id} not found.",
             )
 
+        if current_user.role == UserRole.PHARMACY_STAFF:
+            purpose = _prescription_read_purpose(rx)
+            if purpose is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Prescription not found.")
+            _require_pharmacy_assignment(db, prescription_id, current_user, purpose)
+
         # RBAC verification
         if current_user.role not in [UserRole.PHARMACY_STAFF, UserRole.ADMIN]:
             is_pat = rx.patient and rx.patient.user_id == current_user.id
@@ -260,6 +358,14 @@ class PharmacyService:
                 detail=f"Prescription #{prescription_id} not found.",
             )
 
+        if current_user.role == UserRole.PHARMACY_STAFF:
+            purpose = (
+                PharmacyAssignmentPurpose.DISPENSE_PRESCRIPTION
+                if new_status == PrescriptionStatus.DISPENSED
+                else PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION
+            )
+            _require_pharmacy_assignment(db, prescription_id, current_user, purpose)
+
         old_status = rx.status
         rx.status = new_status
         if pharmacy_notes is not None:
@@ -268,6 +374,21 @@ class PharmacyService:
         if new_status == PrescriptionStatus.DISPENSED:
             rx.dispensed_at = datetime.now(timezone.utc)
             rx.dispensed_by_user_id = current_user.id
+            assignment_service.finish_target_operational_assignments(
+                db,
+                AssignmentType.PRESCRIPTION,
+                rx.id,
+                current_user.id,
+                completed=True,
+            )
+        elif new_status == PrescriptionStatus.CANCELLED:
+            assignment_service.finish_target_operational_assignments(
+                db,
+                AssignmentType.PRESCRIPTION,
+                rx.id,
+                current_user.id,
+                completed=False,
+            )
 
         db.commit()
         db.refresh(rx)

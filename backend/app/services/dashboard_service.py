@@ -13,7 +13,10 @@ from app.models.prescription import Prescription, PrescriptionItem, Prescription
 from app.models.ai_report import AIAnalysisReport, InteractionSeverity
 from app.models.availability import DoctorAvailability, DoctorUnavailableDate
 from app.models.lab import LabOrder, LabOrderStatus, LabSample, LabResult
+from app.models.assignment import LabAssignmentPurpose
 from app.services.pharmacy_service import pharmacy_service
+from app.services.lab_service import lab_service
+from app.services.assignment_service import assignment_service
 from app.schemas.dashboard import (
     PatientDashboardResponse,
     PatientDashboardStats,
@@ -552,57 +555,24 @@ class DashboardService:
     # -----------------------------------------------------------------------
     @staticmethod
     def get_lab_technician_dashboard(db: Session, lab_tech_user: User) -> LabTechnicianDashboardResponse:
-        """Aggregate real-time metrics and diagnostic testing queue for authenticated lab technician."""
-        today = date.today()
-        day_start = datetime.combine(today, time.min)
-
-        # 1. Real SQL count queries
-        pending_samples = (
-            db.query(func.count(LabOrder.id))
-            .filter(LabOrder.status.in_([LabOrderStatus.ORDERED, LabOrderStatus.SAMPLE_PENDING]))
-            .scalar() or 0
+        """Aggregate only current assignments for the authenticated lab technician."""
+        scope = assignment_service.get_lab_assignment_scope(db, lab_tech_user)
+        target_ids = {
+            order_id
+            for order_id, purposes in scope.items()
+            if purposes.intersection(
+                set(LabAssignmentPurpose) - {LabAssignmentPurpose.HISTORICAL_REVIEW}
+            )
+        }
+        stats = lab_service.get_lab_queue_stats(db, lab_tech_user)
+        active_orders, _ = lab_service.get_work_queue(
+            db, lab_tech_user, skip=0, limit=10
         )
-        samples_today = (
+        total_samples = (
             db.query(func.count(LabSample.id))
-            .filter(LabSample.collected_at >= day_start)
-            .scalar() or 0
-        )
-        tests_in_progress = (
-            db.query(func.count(LabOrder.id))
-            .filter(LabOrder.status == LabOrderStatus.IN_PROGRESS)
-            .scalar() or 0
-        )
-        results_entered = (
-            db.query(func.count(LabOrder.id))
-            .filter(LabOrder.status == LabOrderStatus.RESULTS_ENTERED)
-            .scalar() or 0
-        )
-        critical_alerts = (
-            db.query(func.count(distinct(LabResult.lab_order_item_id)))
-            .filter(LabResult.is_critical == True)
-            .scalar() or 0
-        )
-        completed_today = (
-            db.query(func.count(LabOrder.id))
-            .filter(
-                LabOrder.status == LabOrderStatus.RELEASED,
-                LabOrder.updated_at >= day_start,
-            )
-            .scalar() or 0
-        )
-        total_samples = db.query(func.count(LabSample.id)).scalar() or 0
-
-        # 2. Pending Tasks Queue (Active diagnostic orders)
-        active_orders = (
-            db.query(LabOrder)
-            .options(
-                joinedload(LabOrder.patient).joinedload(PatientProfile.user),
-                joinedload(LabOrder.items),
-            )
-            .filter(LabOrder.status.notin_([LabOrderStatus.RELEASED, LabOrderStatus.CANCELLED]))
-            .order_by(LabOrder.ordered_at.desc())
-            .limit(10)
-            .all()
+            .filter(LabSample.lab_order_id.in_(target_ids))
+            .scalar()
+            or 0
         )
 
         pending_tasks = []
@@ -623,15 +593,15 @@ class DashboardService:
             role="LAB_TECHNICIAN",
             message=f"Welcome, {lab_tech_user.full_name}. Lab Technician Clinical Workspace is active.",
             stats=LabTechnicianStats(
-                pending_samples=pending_samples,
-                samples_collected_today=samples_today,
-                tests_in_progress=tests_in_progress,
-                results_awaiting_verification=results_entered,
-                critical_alerts_count=critical_alerts,
-                completed_tests_today=completed_today,
+                pending_samples=stats.pending_samples,
+                samples_collected_today=stats.samples_collected_today,
+                tests_in_progress=stats.tests_in_progress,
+                results_awaiting_verification=stats.results_awaiting_verification,
+                critical_alerts_count=stats.critical_alerts_count,
+                completed_tests_today=stats.completed_tests_today,
                 total_samples_processed=total_samples,
-                pending_lab_tests=pending_samples + tests_in_progress,
-                critical_alerts=critical_alerts,
+                pending_lab_tests=stats.pending_samples + stats.tests_in_progress,
+                critical_alerts=stats.critical_alerts_count,
             ),
             pending_tasks=pending_tasks,
         )

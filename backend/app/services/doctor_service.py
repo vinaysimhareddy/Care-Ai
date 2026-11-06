@@ -1,8 +1,10 @@
 """Doctor profile and discovery service."""
 from typing import List, Optional
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.doctor import DoctorProfile, DoctorApprovalStatus
+from app.models.user import User
 from app.schemas.doctor import DoctorProfileUpdate, DoctorApprovalUpdate
 
 
@@ -25,13 +27,31 @@ class DoctorService:
         specialization: Optional[str] = None,
         skip: int = 0,
         limit: int = 50,
+        search: Optional[str] = None,
     ) -> List[DoctorProfile]:
         """List approved doctors for discovery."""
-        query = db.query(DoctorProfile).filter(
-            DoctorProfile.approval_status == DoctorApprovalStatus.APPROVED
+        query = (
+            db.query(DoctorProfile)
+            .join(User, User.id == DoctorProfile.user_id)
+            .filter(DoctorProfile.approval_status == DoctorApprovalStatus.APPROVED)
         )
         if specialization:
             query = query.filter(DoctorProfile.specialization.ilike(f"%{specialization}%"))
+        if search and search.strip():
+            escaped_search = (
+                search.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            search_pattern = f"%{escaped_search}%"
+            query = query.filter(
+                or_(
+                    DoctorProfile.specialization.ilike(search_pattern, escape="\\"),
+                    DoctorProfile.bio.ilike(search_pattern, escape="\\"),
+                    User.full_name.ilike(search_pattern, escape="\\"),
+                )
+            )
         return query.offset(skip).limit(limit).all()
 
     @staticmethod

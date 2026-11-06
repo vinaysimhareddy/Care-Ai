@@ -11,6 +11,15 @@ from app.models.patient import PatientProfile
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
 from app.models.ai_report import AIAnalysisReport, InteractionSeverity
+from app.models.assignment import (
+    AssignmentEventType,
+    AssignmentStatus,
+    PharmacyAssignment,
+    PharmacyAssignmentEvent,
+    PharmacyAssignmentPurpose,
+)
+from app.services.assignment_service import assignment_service
+from app.services.ai.context_retrieval import context_retrieval_service
 from app.core.security import get_password_hash, create_access_token
 
 
@@ -72,6 +81,7 @@ class TestPharmacyWorkflow:
     @pytest.fixture(autouse=True)
     def setup_pharmacy_fixtures(self, db_session: Session):
         """Seed test database with pharmacy staff, doctor, patient, and clinical prescription."""
+        self._db_session = db_session
         self.pharm_user = create_test_user(
             db_session, "pharmacy.elena@careai.com", UserRole.PHARMACY_STAFF, "Elena Rostova"
         )
@@ -173,6 +183,22 @@ class TestPharmacyWorkflow:
         db_session.add(self.ai_report)
         db_session.commit()
 
+        # Operational pharmacy requests in this fixture use explicit, purpose-scoped grants.
+        assignment_service.grant_pharmacy_assignment(
+            db_session,
+            self.admin_user,
+            self.rx.id,
+            self.pharm_user.id,
+            PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION,
+        )
+        assignment_service.grant_pharmacy_assignment(
+            db_session,
+            self.admin_user,
+            self.rx.id,
+            self.pharm_user.id,
+            PharmacyAssignmentPurpose.DISPENSE_PRESCRIPTION,
+        )
+
 
     def test_pharmacy_dashboard_real_statistics(self, client: TestClient):
         """Verify Pharmacy dashboard returns real database-backed metrics and queue items."""
@@ -233,6 +259,75 @@ class TestPharmacyWorkflow:
         assert detail["latest_ai_report"]["overall_risk_level"] == "HIGH"
         assert "decision-support" in detail["latest_ai_report"]["disclaimer"].lower()
 
+    def test_unassigned_pharmacy_staff_cannot_discover_or_mutate_prescription(self, client: TestClient):
+        """A separate pharmacist sees no global queue and cannot access another grant's target."""
+        other_staff = create_test_user(
+            # Distinct identity, with no assignment for this prescription.
+            # The fixture commits the user independently, like production user creation.
+            db=self._db_session,
+            email="pharmacy.unassigned@careai.com",
+            role=UserRole.PHARMACY_STAFF,
+            full_name="Unassigned Pharmacist",
+        )
+        headers = get_token_header(other_staff)
+
+        queue = client.get("/api/v1/pharmacy/prescriptions", headers=headers)
+        assert queue.status_code == status.HTTP_200_OK
+        assert all(item["id"] != self.rx.id for item in queue.json())
+        context = context_retrieval_service.get_pharmacy_context(self._db_session, other_staff)
+        assert context["total_prescriptions"] == 0
+        assert context["awaiting_review_queue"] == []
+        assert context["ready_for_dispensing_queue"] == []
+        assert client.get(
+            f"/api/v1/pharmacy/prescriptions/{self.rx.id}", headers=headers
+        ).status_code == status.HTTP_404_NOT_FOUND
+        assert client.patch(
+            f"/api/v1/pharmacy/prescriptions/{self.rx.id}/status",
+            headers=headers,
+            json={"status": "UNDER_REVIEW"},
+        ).status_code == status.HTTP_404_NOT_FOUND
+
+        # Existing administrator workflow access remains an independent path.
+        assert client.get(
+            f"/api/v1/pharmacy/prescriptions/{self.rx.id}",
+            headers=get_token_header(self.admin_user),
+        ).status_code == status.HTTP_200_OK
+
+    def test_pharmacy_review_grant_does_not_authorize_dispensing(self, client: TestClient):
+        """Review access cannot be used as a substitute for the dispense purpose."""
+        reviewer = create_test_user(
+            self._db_session,
+            "pharmacy.review-only@careai.com",
+            UserRole.PHARMACY_STAFF,
+            "Review Only Pharmacist",
+        )
+        assignment_service.grant_pharmacy_assignment(
+            self._db_session,
+            self.admin_user,
+            self.rx.id,
+            reviewer.id,
+            PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION,
+        )
+        headers = get_token_header(reviewer)
+
+        under_review = client.patch(
+            f"/api/v1/pharmacy/prescriptions/{self.rx.id}/status",
+            headers=headers,
+            json={"status": "UNDER_REVIEW"},
+        )
+        assert under_review.status_code == status.HTTP_200_OK
+        ready = client.patch(
+            f"/api/v1/pharmacy/prescriptions/{self.rx.id}/status",
+            headers=headers,
+            json={"status": "READY"},
+        )
+        assert ready.status_code == status.HTTP_200_OK
+        assert client.post(
+            f"/api/v1/pharmacy/prescriptions/{self.rx.id}/dispense",
+            headers=headers,
+            json={"pharmacy_notes": "Must require a separate dispense grant."},
+        ).status_code == status.HTTP_404_NOT_FOUND
+
     def test_pharmacy_status_transitions_and_dispense_action(self, client: TestClient):
         """Verify complete status lifecycle: PRESCRIBED -> UNDER_REVIEW -> READY -> DISPENSED."""
         headers = get_token_header(self.pharm_user)
@@ -266,6 +361,39 @@ class TestPharmacyWorkflow:
         assert r3.json()["status"] == "DISPENSED"
         assert r3.json()["dispensed_at"] is not None
         assert r3.json()["dispensed_by_name"] == "Elena Rostova"
+
+        operational_assignments = self._db_session.query(PharmacyAssignment).filter(
+            PharmacyAssignment.prescription_id == self.rx.id,
+            PharmacyAssignment.purpose != PharmacyAssignmentPurpose.HISTORICAL_REVIEW,
+        ).all()
+        assert operational_assignments
+        assert all(item.status == AssignmentStatus.COMPLETED for item in operational_assignments)
+        completed_ids = [item.id for item in operational_assignments]
+        assert self._db_session.query(PharmacyAssignmentEvent).filter(
+            PharmacyAssignmentEvent.assignment_id.in_(completed_ids),
+            PharmacyAssignmentEvent.event_type == AssignmentEventType.COMPLETED,
+        ).count() == len(completed_ids)
+
+    def test_cancelling_prescription_cancels_assignments_with_audit_history(self, client: TestClient):
+        headers = get_token_header(self.pharm_user)
+        response = client.patch(
+            f"/api/v1/pharmacy/prescriptions/{self.rx.id}/status",
+            headers=headers,
+            json={"status": "CANCELLED", "pharmacy_notes": "Cancelled for test."},
+        )
+        assert response.status_code == status.HTTP_200_OK
+
+        operational_assignments = self._db_session.query(PharmacyAssignment).filter(
+            PharmacyAssignment.prescription_id == self.rx.id,
+            PharmacyAssignment.purpose != PharmacyAssignmentPurpose.HISTORICAL_REVIEW,
+        ).all()
+        assert operational_assignments
+        assert all(item.status == AssignmentStatus.CANCELLED for item in operational_assignments)
+        cancelled_ids = [item.id for item in operational_assignments]
+        assert self._db_session.query(PharmacyAssignmentEvent).filter(
+            PharmacyAssignmentEvent.assignment_id.in_(cancelled_ids),
+            PharmacyAssignmentEvent.event_type == AssignmentEventType.CANCELLED,
+        ).count() == len(cancelled_ids)
 
     def test_doctor_prescription_immutability_by_pharmacy(self, client: TestClient):
         """Verify pharmacy staff cannot create prescriptions or alter doctor clinical diagnosis/dosages."""

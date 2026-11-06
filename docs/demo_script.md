@@ -6,17 +6,17 @@
 ---
 
 ## Demo Preparation Checklist
-1. Start Backend Server: `.venv\Scripts\activate` $\rightarrow$ `python -m uvicorn app.main:app --port 8000`
+1. Start Backend Server: `.venv\Scripts\activate` $\rightarrow$ `python -m uvicorn app.main:app --host 127.0.0.1 --port 8001`
 2. Start Frontend App: `npm run dev` in `frontend/`
-3. Open Browser at: `http://localhost:5173`
-4. Keep Interactive Swagger Docs open in a secondary tab: `http://127.0.0.1:8000/docs`
+3. Open Browser at: `http://localhost:5174`
+4. Keep Interactive Swagger Docs open in a secondary tab: `http://127.0.0.1:8001/docs`
 
 ---
 
 ## Step-by-Step Presentation Timeline
 
 ### 1. Problem Introduction (1 Minute)
-- **What to Show:** Slide / Title Screen on `http://localhost:5173`.
+- **What to Show:** Slide / Title Screen on `http://localhost:5174`.
 - **What to Say:**
   > *"Good morning, respected evaluators. Today, I am presenting CareAI, an enterprise-grade AI-powered Healthcare SaaS platform. In traditional healthcare systems, patient records, laboratory diagnostic results, outpatient prescriptions, and pharmacy dispensaries operate in isolated data silos. This fragmentation leads to communication delays, medical errors, and preventable adverse drug interactions. CareAI addresses this by connecting five core clinical roles—Patients, Doctors, Administrators, Lab Technicians, and Pharmacy Staff—into a unified, secure ecosystem enhanced with Google Gemini AI for clinical decision support."*
 

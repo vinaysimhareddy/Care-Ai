@@ -1,6 +1,6 @@
 """AI Analysis Report model for drug-drug, drug-food, and drug-allergy interactions."""
 import enum
-from sqlalchemy import Column, Integer, String, Text, Enum, ForeignKey, JSON
+from sqlalchemy import Column, Integer, String, Text, Enum, ForeignKey, JSON, text
 from sqlalchemy.orm import relationship
 
 from app.database.base import Base
@@ -30,7 +30,7 @@ class AIAnalysisReport(Base, TimeStampedModel):
         nullable=False,
         index=True,
     )
-    total_findings = Column(Integer, default=0, nullable=False)
+    total_findings = Column(Integer, default=0, server_default=text("0"), nullable=False)
     
     # JSON payloads containing structured findings and categorized insights
     findings = Column(JSON, nullable=True)
@@ -42,7 +42,12 @@ class AIAnalysisReport(Base, TimeStampedModel):
     summary = Column(Text, nullable=True)
     ai_recommendations = Column(Text, nullable=True)
     disclaimer = Column(Text, nullable=True)
-    analysis_status = Column(String(50), default="COMPLETED", nullable=False)
+    analysis_status = Column(
+        String(50),
+        default="COMPLETED",
+        server_default=text("'COMPLETED'"),
+        nullable=False,
+    )
     raw_ai_response = Column(Text, nullable=True)
 
     # Relationships

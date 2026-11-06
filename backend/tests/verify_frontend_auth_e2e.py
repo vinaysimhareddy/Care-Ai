@@ -1,7 +1,7 @@
 """E2E Verification of authentication, session endpoints, and role routing for all 5 roles."""
 import httpx
 
-base_url = "http://127.0.0.1:8000"
+base_url = "http://127.0.0.1:8001"
 
 def test_frontend_auth():
     print("=== 1. Testing Backend Health Endpoint ===")

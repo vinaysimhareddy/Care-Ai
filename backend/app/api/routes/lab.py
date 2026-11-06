@@ -287,6 +287,7 @@ def get_lab_work_queue(
     """Retrieve operational work queue for Lab Technician dashboard."""
     orders, _ = lab_service.get_work_queue(
         db=db,
+        current_user=tech_user,
         status_filter=status_filter,
         priority_filter=priority_filter,
         search=search,
@@ -304,7 +305,7 @@ def get_lab_queue_stats(
     """Retrieve real-time operational statistics for lab dashboard."""
     if current_user.role not in [UserRole.LAB_TECHNICIAN, UserRole.ADMIN]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
-    return lab_service.get_lab_queue_stats(db=db)
+    return lab_service.get_lab_queue_stats(db=db, current_user=current_user)
 
 
 @router.get("/admin-stats", response_model=LabAdminStats)

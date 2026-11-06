@@ -1,8 +1,10 @@
 """Authentication service handling registration, validation, and JWT generation."""
 from typing import Optional
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from fastapi import HTTPException, status
 
+from app.core.config import settings
 from app.core.security import get_password_hash, verify_password, create_access_token
 from app.models.user import User, UserRole
 from app.models.patient import PatientProfile
@@ -12,7 +14,27 @@ from app.schemas.token import Token
 
 
 class AuthService:
-    """Business logic for user authentication and session tokens."""
+    """Business logic service handling registration, validation, and session tokens."""
+
+    @staticmethod
+    def _is_missing_relation_error(exc: OperationalError | ProgrammingError) -> bool:
+        """Recognize missing-table errors without masking other database failures."""
+        original = exc.orig
+        if getattr(original, "pgcode", None) == "42P01":
+            return True  # PostgreSQL undefined_table; this flow only accesses application tables.
+        if getattr(original, "sqlstate", None) == "42P01":
+            return True
+        return "no such table:" in str(original).lower()  # SQLite test/development error.
+
+    @staticmethod
+    def _database_not_initialized_error() -> HTTPException:
+        return HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "The database schema is not initialized. Verify that DATABASE_URL targets the intended "
+                "local PostgreSQL database, then run `python -m alembic upgrade head` from the backend directory."
+            ),
+        )
 
     @staticmethod
     def register_user(db: Session, user_in: UserCreate) -> User:
@@ -24,7 +46,13 @@ class AuthService:
                 detail="Public registration is restricted to PATIENT and DOCTOR roles only. Staff accounts must be provisioned by an administrator.",
             )
 
-        existing_user = db.query(User).filter(User.email == user_in.email.lower()).first()
+        try:
+            existing_user = db.query(User).filter(User.email == user_in.email.lower()).first()
+        except (OperationalError, ProgrammingError) as exc:
+            if settings.ENVIRONMENT.lower() == "development" and AuthService._is_missing_relation_error(exc):
+                db.rollback()
+                raise AuthService._database_not_initialized_error() from exc
+            raise
         if existing_user:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

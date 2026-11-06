@@ -10,6 +10,7 @@ import AILoadingIndicator from './AILoadingIndicator';
 import AIErrorState from './AIErrorState';
 import AIKeyModal from './AIKeyModal';
 import PrescriptionUploadModal from './PrescriptionUploadModal';
+import DoctorBookingAssistant, { shouldOfferDoctorSearch } from './DoctorBookingAssistant';
 
 export function AIAssistantChat({ isOpen, onClose }) {
   const { role } = useAuth();
@@ -251,7 +252,7 @@ export function AIAssistantChat({ isOpen, onClose }) {
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
           aiConfig={aiConfig}
-          onOpenKeyModal={() => setIsKeyModalOpen(true)}
+          onOpenKeyModal={role === 'ADMIN' ? () => setIsKeyModalOpen(true) : null}
         />
 
         {/* Body (Sidebar + Chat Arena) */}
@@ -297,11 +298,18 @@ export function AIAssistantChat({ isOpen, onClose }) {
               ) : (
                 <>
                   {messages.map((msg, index) => (
-                    <ChatMessage
-                      key={msg.id || index}
-                      message={msg}
-                      isLastTurn={index === messages.length - 1}
-                    />
+                    <React.Fragment key={msg.id || index}>
+                      <ChatMessage
+                        message={msg}
+                        isLastTurn={index === messages.length - 1}
+                      />
+                      {role === 'PATIENT' && msg.sender === 'ASSISTANT' && messages[index - 1]?.sender === 'USER' && shouldOfferDoctorSearch(messages[index - 1].content) && (
+                        <DoctorBookingAssistant
+                          key={`doctor-search-${msg.id || index}`}
+                          requestText={messages[index - 1].content}
+                        />
+                      )}
+                    </React.Fragment>
                   ))}
 
                   {isSending && <AILoadingIndicator />}
@@ -324,7 +332,7 @@ export function AIAssistantChat({ isOpen, onClose }) {
 
       {/* AI Key & Subsystem Configuration Modal */}
       <AIKeyModal
-        isOpen={isKeyModalOpen}
+        isOpen={role === 'ADMIN' && isKeyModalOpen}
         onClose={() => setIsKeyModalOpen(false)}
         onConfigUpdated={(newCfg) => setAiConfig(newCfg)}
       />

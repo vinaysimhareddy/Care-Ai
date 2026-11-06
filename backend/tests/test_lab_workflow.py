@@ -20,6 +20,15 @@ from app.models.lab import (
     SampleCondition,
     ResultFlag,
 )
+from app.models.assignment import (
+    AssignmentEventType,
+    AssignmentStatus,
+    LabAssignment,
+    LabAssignmentEvent,
+    LabAssignmentPurpose,
+)
+from app.services.assignment_service import assignment_service
+from app.services.ai.context_retrieval import context_retrieval_service
 from app.core.security import create_access_token
 
 
@@ -96,6 +105,27 @@ def standard_tests(db_session: Session):
         created.append(t)
     db_session.commit()
     return created
+
+
+def grant_lab_work(db_session: Session, order_id: int, user: User, *purposes):
+    """Create explicit admin grants for the operation(s) exercised by a test."""
+    admin_email = f"assignment-admin-{order_id}@careai-test.com"
+    admin = db_session.query(User).filter(User.email == admin_email).first()
+    if admin is None:
+        admin = User(
+            email=admin_email,
+            hashed_password="test-password-hash",
+            full_name="Assignment Test Admin",
+            role=UserRole.ADMIN,
+            is_active=True,
+            is_verified=True,
+        )
+        db_session.add(admin)
+        db_session.flush()
+    for purpose in purposes:
+        assignment_service.grant_lab_assignment(
+            db_session, admin, order_id, user.id, purpose
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -236,6 +266,27 @@ def test_lab_technician_work_queue_and_sample_collection(client: TestClient, db_
     order_res = client.post("/api/v1/lab/orders", json=order_payload, headers=doc_h)
     order_id = order_res.json()["id"]
 
+    # An unassigned technician cannot discover or mutate the order.
+    assert client.get("/api/v1/lab/queue", headers=tech_h).json() == []
+    assert client.get(f"/api/v1/lab/orders/{order_id}", headers=tech_h).status_code == 404
+    admin_h, _ = auth_headers(UserRole.ADMIN, "lab_admin_unassigned")
+    assert client.get(f"/api/v1/lab/orders/{order_id}", headers=admin_h).status_code == 200
+    lab_context = context_retrieval_service.get_lab_context(db_session, tech_user)
+    assert lab_context["total_orders"] == 0
+    assert lab_context["samples_pending_collection"] == []
+    assert client.post(
+        f"/api/v1/lab/orders/{order_id}/collect-sample",
+        json={"specimen_type": "Whole Blood", "sample_condition": "ACCEPTABLE"},
+        headers=tech_h,
+    ).status_code == 404
+
+    grant_lab_work(
+        db_session,
+        order_id,
+        tech_user,
+        LabAssignmentPurpose.COLLECT_SAMPLE,
+    )
+
     # Tech views work queue
     queue_res = client.get("/api/v1/lab/queue", headers=tech_h)
     assert queue_res.status_code == 200
@@ -252,9 +303,17 @@ def test_lab_technician_work_queue_and_sample_collection(client: TestClient, db_
     assert sample_res.status_code == 200
     assert sample_res.json()["sample_condition"] == "ACCEPTABLE"
 
-    # Verify order transitioned to SAMPLE_COLLECTED
+    # COLLECT_SAMPLE does not authorize the next workflow purpose.
+    assert client.post(f"/api/v1/lab/orders/{order_id}/start-processing", headers=tech_h).status_code == 404
+    grant_lab_work(db_session, order_id, tech_user, LabAssignmentPurpose.PROCESS_ORDER)
+    process_res = client.post(f"/api/v1/lab/orders/{order_id}/start-processing", headers=tech_h)
+    assert process_res.status_code == 200
+    assert process_res.json()["status"] == "IN_PROGRESS"
+
+    # Verify the authorized processing transition is reflected in the order.
+    grant_lab_work(db_session, order_id, tech_user, LabAssignmentPurpose.ENTER_RESULTS)
     order_chk = client.get(f"/api/v1/lab/orders/{order_id}", headers=tech_h)
-    assert order_chk.json()["status"] == "SAMPLE_COLLECTED"
+    assert order_chk.json()["status"] == "IN_PROGRESS"
 
 
 def test_compromised_sample_rejection_requires_recollection(client: TestClient, db_session: Session, auth_headers, standard_tests):
@@ -280,6 +339,7 @@ def test_compromised_sample_rejection_requires_recollection(client: TestClient, 
         headers=doc_h,
     )
     order_id = order_res.json()["id"]
+    grant_lab_work(db_session, order_id, auth_headers(UserRole.LAB_TECHNICIAN, "tech2")[1], LabAssignmentPurpose.COLLECT_SAMPLE)
 
     # Tech records HEMOLYZED specimen
     sample_res = client.post(
@@ -330,6 +390,23 @@ def test_full_lab_workflow_with_critical_alert_and_patient_release(client: TestC
     )
     assert order_res.status_code == 201
     order_id = order_res.json()["id"]
+    grant_lab_work(
+        db_session,
+        order_id,
+        tech_user,
+        LabAssignmentPurpose.COLLECT_SAMPLE,
+        LabAssignmentPurpose.PROCESS_ORDER,
+        LabAssignmentPurpose.ENTER_RESULTS,
+        LabAssignmentPurpose.VERIFY_RESULTS,
+    )
+    verifier_h, verifier_user = auth_headers(UserRole.LAB_TECHNICIAN, "tech4_verifier")
+    grant_lab_work(
+        db_session,
+        order_id,
+        verifier_user,
+        LabAssignmentPurpose.VERIFY_RESULTS,
+        LabAssignmentPurpose.RELEASE_RESULTS,
+    )
     item_ids = [item["id"] for item in order_res.json()["items"]]
 
     # 2. Patient CANNOT view unreleased order
@@ -375,23 +452,43 @@ def test_full_lab_workflow_with_critical_alert_and_patient_release(client: TestC
     assert pot_res["result_flag"] == "CRITICAL"
     assert pot_res["is_critical"] is True
 
+    # Separation of duties is enforced by the actual verification endpoint.
+    same_tech_verify = client.post(
+        f"/api/v1/lab/orders/{order_id}/verify",
+        json={"verification_notes": "Must be rejected for the result author."},
+        headers=tech_h,
+    )
+    assert same_tech_verify.status_code == 403
+
     # 6. Verify cannot release directly without verification
-    bad_rel = client.post(f"/api/v1/lab/orders/{order_id}/release", headers=tech_h)
+    bad_rel = client.post(f"/api/v1/lab/orders/{order_id}/release", headers=verifier_h)
     assert bad_rel.status_code == 400
 
     # 7. Tech verifies results
     ver_res = client.post(
         f"/api/v1/lab/orders/{order_id}/verify",
         json={"verification_notes": "Repeated run verified on analyzer #2. Critical alert communicated."},
-        headers=tech_h,
+        headers=verifier_h,
     )
     assert ver_res.status_code == 200
     assert ver_res.json()["status"] == "VERIFIED"
 
     # 8. Tech releases results
-    rel_res = client.post(f"/api/v1/lab/orders/{order_id}/release", headers=tech_h)
+    rel_res = client.post(f"/api/v1/lab/orders/{order_id}/release", headers=verifier_h)
     assert rel_res.status_code == 200
     assert rel_res.json()["status"] == "RELEASED"
+
+    operational_assignments = db_session.query(LabAssignment).filter(
+        LabAssignment.lab_order_id == order_id,
+        LabAssignment.purpose != LabAssignmentPurpose.HISTORICAL_REVIEW,
+    ).all()
+    assert operational_assignments
+    assert all(item.status == AssignmentStatus.COMPLETED for item in operational_assignments)
+    completed_ids = [item.id for item in operational_assignments]
+    assert db_session.query(LabAssignmentEvent).filter(
+        LabAssignmentEvent.assignment_id.in_(completed_ids),
+        LabAssignmentEvent.event_type == AssignmentEventType.COMPLETED,
+    ).count() == len(completed_ids)
 
     # 9. Patient CAN NOW view released report
     pat_reports = client.get("/api/v1/lab/patient/my-reports", headers=pat_h)

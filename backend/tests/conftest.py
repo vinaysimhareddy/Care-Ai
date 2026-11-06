@@ -2,7 +2,7 @@
 import pytest
 from typing import Generator
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -18,7 +18,28 @@ engine = create_engine(
     connect_args={"check_same_thread": False},
     poolclass=StaticPool,
 )
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@event.listens_for(engine, "connect")
+def _disable_sqlite_legacy_transaction_control(dbapi_connection, _connection_record):
+    """Let SQLAlchemy, rather than sqlite3 legacy mode, control transactions."""
+    dbapi_connection.isolation_level = None
+
+
+@event.listens_for(engine, "begin")
+def _begin_sqlite_transaction(connection):
+    """Emit BEGIN before nested savepoints so outer test rollback is reliable."""
+    connection.exec_driver_sql("BEGIN")
+
+
+# Each session joins the test's outer connection through its own savepoint.
+# Application services may commit or roll back without ending the test transaction.
+TestingSessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=engine,
+    join_transaction_mode="create_savepoint",
+)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -35,6 +56,7 @@ def db_session() -> Generator:
     connection = engine.connect()
     transaction = connection.begin()
     session = TestingSessionLocal(bind=connection)
+    session.info["test_connection"] = connection
 
     yield session
 
@@ -45,12 +67,15 @@ def db_session() -> Generator:
 
 @pytest.fixture
 def client(db_session) -> Generator[TestClient, None, None]:
-    """Provide a TestClient with the test database dependency override."""
+    """Provide a TestClient whose requests each receive an isolated DB Session."""
     def override_get_db():
+        request_session = TestingSessionLocal(
+            bind=db_session.info["test_connection"]
+        )
         try:
-            yield db_session
+            yield request_session
         finally:
-            pass
+            request_session.close()
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:

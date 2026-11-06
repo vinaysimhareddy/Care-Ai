@@ -28,12 +28,12 @@ class AIClient:
         self.provider = (settings.AI_PROVIDER or "gemini").lower()
         self._runtime_gemini_key: Optional[str] = None
 
-    def set_gemini_key(self, key: str) -> None:
+    def set_gemini_key(self, key: Optional[str]) -> None:
         """Dynamically set or update Gemini API key at runtime."""
-        self._runtime_gemini_key = key.strip() if key else None
+        self._runtime_gemini_key = key.strip() if key is not None else None
 
     def _get_gemini_key(self) -> str:
-        if self._runtime_gemini_key:
+        if self._runtime_gemini_key is not None:
             return self._runtime_gemini_key
         key = (
             settings.GEMINI_API_KEY
@@ -60,7 +60,7 @@ class AIClient:
         return (
             os.getenv("AI_MODEL_NAME")
             or settings.AI_MODEL_NAME
-            or "gemini-1.5-flash"
+            or "gemini-3.5-flash"
         ).strip()
 
     @property
@@ -111,11 +111,80 @@ class AIClient:
             except AIInvalidResponseError:
                 raise
             except Exception as err:
-                logger.warning(f"Live AI provider error ({err}); falling back to CareAI Clinical Engine.")
+                logger.warning(
+                    "Live AI provider error (%s); falling back to CareAI Clinical Engine.",
+                    type(err).__name__,
+                )
                 return self._generate_clinical_engine_response(system_prompt, user_prompt, response_mime_type)
 
         # Fallback to CareAI Clinical Expert Engine
         return self._generate_clinical_engine_response(system_prompt, user_prompt, response_mime_type)
+
+    def generate_grounded_completion(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        response_mime_type: str = "text/plain",
+    ) -> str:
+        """Generate a grounded chatbot response without the clinical-engine fallback."""
+        provider = (os.getenv("AI_PROVIDER") or settings.AI_PROVIDER or "gemini").lower()
+        if not self.is_configured():
+            raise AIProviderUnavailableError(
+                "The configured AI provider is unavailable for grounded chat."
+            )
+
+        try:
+            if provider == "gemini":
+                return self._call_gemini(system_prompt, user_prompt, response_mime_type)
+            if provider == "openai":
+                return self._call_openai(system_prompt, user_prompt, response_mime_type)
+            raise AIProviderUnavailableError(
+                "The configured AI provider is unsupported for grounded chat."
+            )
+        except AIInvalidResponseError:
+            raise
+        except Exception as err:
+            logger.warning(
+                "Grounded chat generation failed (%s).", type(err).__name__
+            )
+            raise AIProviderUnavailableError(
+                "The configured AI provider is unavailable for grounded chat."
+            ) from err
+
+    def embed_texts(self, texts: List[str], task_type: str) -> List[List[float]]:
+        """Generate Gemini retrieval embeddings without logging source or query text."""
+        key = self._get_gemini_key()
+        if not key:
+            raise AIProviderUnavailableError(
+                "Gemini credentials are required for knowledge retrieval."
+            )
+
+        try:
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=key)
+            response = client.models.embed_content(
+                model=settings.RAG_EMBEDDING_MODEL,
+                contents=texts,
+                config=types.EmbedContentConfig(
+                    task_type=task_type,
+                    output_dimensionality=768,
+                ),
+            )
+            embeddings = [list(item.values or []) for item in response.embeddings or []]
+            if len(embeddings) != len(texts) or any(not vector for vector in embeddings):
+                raise AIInvalidResponseError("Gemini returned an invalid embedding response.")
+            return embeddings
+        except (AIProviderUnavailableError, AIInvalidResponseError):
+            raise
+        except Exception as err:
+            logger.warning(
+                "Gemini embedding request failed (%s).", type(err).__name__
+            )
+            raise AIProviderUnavailableError(
+                "Gemini embedding service is temporarily unavailable."
+            ) from err
 
     def _call_gemini(self, system_prompt: str, user_prompt: str, response_mime_type: str) -> str:
         """Execute real API call using the official Google GenAI SDK with multi-model fallback."""
@@ -124,7 +193,7 @@ class AIClient:
 
         # Candidate model hierarchy to gracefully handle region/version availability
         candidate_models = [preferred_model]
-        for fallback in ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-2.5-flash"]:
+        for fallback in ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.1-flash-lite"]:
             if fallback not in candidate_models:
                 candidate_models.append(fallback)
 
@@ -159,12 +228,21 @@ class AIClient:
             except Exception as err:
                 last_error = err
                 err_str = str(err).lower()
-                # If model is not found or unsupported, attempt next candidate
-                if "404" in err_str or "not found" in err_str or "unsupported" in err_str:
-                    logger.warning(f"Model '{model}' unavailable, trying next candidate: {err}")
+                # If model is not found, unsupported, experiencing demand spikes, or rate-limited, attempt next candidate
+                if any(code in err_str for code in ["404", "not found", "unsupported", "503", "unavailable", "high demand", "429", "resource_exhausted"]):
+                    logger.warning(
+                        "Candidate Gemini model '%s' unavailable (%s: %s); trying next candidate.",
+                        model,
+                        type(err).__name__,
+                        err,
+                    )
                     continue
                 else:
-                    logger.error(f"Gemini API execution failure on model '{model}': {err}")
+                    logger.error(
+                        "Gemini API execution failure on model '%s' (%s).",
+                        model,
+                        type(err).__name__,
+                    )
                     raise AIProviderUnavailableError(
                         f"Gemini AI provider encountered an error on model '{model}': {err}"
                     ) from err
@@ -210,7 +288,7 @@ class AIClient:
         except (AIProviderUnavailableError, AIInvalidResponseError):
             raise
         except Exception as err:
-            logger.error(f"OpenAI API execution failure: {err}")
+            logger.error("OpenAI API execution failure (%s).", type(err).__name__)
             raise AIProviderUnavailableError("OpenAI provider is currently unreachable.") from err
 
     def _generate_clinical_engine_response(

@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import Column, Integer, String, Text, ForeignKey, Date, DateTime, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, Date, DateTime, Enum as SQLEnum, text
 from sqlalchemy.orm import relationship
 
 from app.database.base import Base
@@ -32,6 +32,7 @@ class Prescription(Base, TimeStampedModel):
     status = Column(
         SQLEnum(PrescriptionStatus),
         default=PrescriptionStatus.PRESCRIBED,
+        server_default=text("'PRESCRIBED'"),
         nullable=False,
         index=True,
     )

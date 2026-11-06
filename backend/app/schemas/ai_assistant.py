@@ -1,7 +1,7 @@
 """Pydantic schemas for the centralized role-aware CareAI Assistant."""
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.user import UserRole
 
@@ -16,8 +16,17 @@ class AIChatRequest(BaseModel):
     )
     conversation_id: Optional[int] = Field(
         default=None,
+        ge=1,
         description="Optional existing conversation thread ID to continue context.",
     )
+
+    @field_validator("message")
+    @classmethod
+    def require_nonblank_message(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("message must not be blank")
+        return value
 
 
 class AIMessageRead(BaseModel):

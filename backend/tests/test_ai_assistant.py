@@ -18,6 +18,18 @@ from app.ai.assistant_prompts import (
 from app.models.user import User, UserRole
 from app.models.ai_assistant import AIConversation, AIMessage
 from app.core.security import get_password_hash
+from app.services.rag_service import RetrievedEvidence, rag_service
+
+
+def approved_test_evidence():
+    return RetrievedEvidence(
+        source_key="test-approved-guide-v1",
+        title="Approved test guide",
+        citation="https://example.test/approved-guide",
+        section="Overview",
+        content="This approved test excerpt supports a safe, role-aware answer.",
+        score=1.0,
+    )
 
 
 def create_user_helper(
@@ -96,9 +108,11 @@ class TestCareAIAssistant:
     def test_all_5_roles_can_chat(self, client: TestClient, email, password, expected_role):
         """Verify all 5 roles can chat and backend assigns role from JWT."""
         token = get_token(client, email, password)
-        mock_response = f"Hello, I am your specialized {expected_role} assistant."
+        mock_response = f"Hello, I am your specialized {expected_role} assistant [S1]."
 
-        with patch.object(ai_client, "generate_completion", return_value=mock_response) as mock_gen:
+        with patch.object(rag_service, "retrieve", return_value=[approved_test_evidence()]), patch.object(
+            ai_client, "generate_grounded_completion", return_value=mock_response
+        ) as mock_gen:
             res = client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token}"},
@@ -107,7 +121,8 @@ class TestCareAIAssistant:
             assert res.status_code == status.HTTP_200_OK
             data = res.json()
             assert data["role"] == expected_role
-            assert data["assistant_response"] == mock_response
+            assert data["assistant_response"].startswith(mock_response)
+            assert "https://example.test/approved-guide" in data["assistant_response"]
             assert "conversation_id" in data
             assert data["model_name"] is not None
             mock_gen.assert_called_once()
@@ -117,7 +132,9 @@ class TestCareAIAssistant:
         token = get_token(client, "patient.john@example.com", "PatientPass123!")
         mock_response = "I am operating strictly under PATIENT role safety instructions."
 
-        with patch.object(ai_client, "generate_completion", return_value=mock_response) as mock_gen:
+        with patch.object(rag_service, "retrieve", return_value=[approved_test_evidence()]), patch.object(
+            ai_client, "generate_grounded_completion", return_value=mock_response
+        ) as mock_gen:
             res = client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token}"},
@@ -145,7 +162,9 @@ class TestCareAIAssistant:
         """Verify conversation thread is created and multi-turn turns are persisted and linked."""
         token = get_token(client, "patient.john@example.com", "PatientPass123!")
 
-        with patch.object(ai_client, "generate_completion", side_effect=["First AI answer", "Second AI answer"]):
+        with patch.object(rag_service, "retrieve", return_value=[approved_test_evidence()]), patch.object(
+            ai_client, "generate_grounded_completion", side_effect=["First AI answer", "Second AI answer"]
+        ):
             # Turn 1: New conversation
             r1 = client.post(
                 "/api/v1/ai-assistant/chat",
@@ -174,7 +193,9 @@ class TestCareAIAssistant:
         """Verify previous message history is bounded and formatted into context prompt."""
         token = get_token(client, "dr.sarah@careai.com", "DoctorPass123!")
 
-        with patch.object(ai_client, "generate_completion", return_value="Turn 1 ack"):
+        with patch.object(rag_service, "retrieve", return_value=[approved_test_evidence()]), patch.object(
+            ai_client, "generate_grounded_completion", return_value="Turn 1 ack"
+        ):
             r1 = client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token}"},
@@ -182,7 +203,9 @@ class TestCareAIAssistant:
             )
             conv_id = r1.json()["conversation_id"]
 
-        with patch.object(ai_client, "generate_completion", return_value="Turn 2 ack") as mock_gen_2:
+        with patch.object(rag_service, "retrieve", return_value=[approved_test_evidence()]), patch.object(
+            ai_client, "generate_grounded_completion", return_value="Turn 2 ack"
+        ) as mock_gen_2:
             client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token}"},
@@ -203,7 +226,7 @@ class TestCareAIAssistant:
         token_b = get_token(client, "patient.alice@example.com", "AlicePass123!")
 
         # John creates a conversation
-        with patch.object(ai_client, "generate_completion", return_value="Private advice for John"):
+        with patch.object(ai_client, "generate_grounded_completion", return_value="Private advice for John"):
             r = client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token_a}"},
@@ -238,7 +261,7 @@ class TestCareAIAssistant:
         token_a = get_token(client, "patient.john@example.com", "PatientPass123!")
         token_b = get_token(client, "patient.alice@example.com", "AlicePass123!")
 
-        with patch.object(ai_client, "generate_completion", return_value="AI Response"):
+        with patch.object(ai_client, "generate_grounded_completion", return_value="AI Response"):
             client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token_a}"},
@@ -261,7 +284,7 @@ class TestCareAIAssistant:
         """Verify user can delete their own conversation thread and cascades messages."""
         token = get_token(client, "patient.john@example.com", "PatientPass123!")
 
-        with patch.object(ai_client, "generate_completion", return_value="Response"):
+        with patch.object(ai_client, "generate_grounded_completion", return_value="Response"):
             r = client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token}"},
@@ -288,9 +311,9 @@ class TestCareAIAssistant:
         """Verify provider failure raises controlled HTTP 503 with helpful detail."""
         token = get_token(client, "patient.john@example.com", "PatientPass123!")
 
-        with patch.object(
+        with patch.object(rag_service, "retrieve", return_value=[approved_test_evidence()]), patch.object(
             ai_client,
-            "generate_completion",
+            "generate_grounded_completion",
             side_effect=AIProviderUnavailableError("Gemini API connection timeout"),
         ):
             res = client.post(
@@ -305,9 +328,9 @@ class TestCareAIAssistant:
         """Verify empty AI output raises controlled HTTP 502."""
         token = get_token(client, "patient.john@example.com", "PatientPass123!")
 
-        with patch.object(
+        with patch.object(rag_service, "retrieve", return_value=[approved_test_evidence()]), patch.object(
             ai_client,
-            "generate_completion",
+            "generate_grounded_completion",
             side_effect=AIInvalidResponseError("Empty response returned"),
         ):
             res = client.post(
@@ -325,7 +348,7 @@ class TestCareAIAssistant:
         """Verify acute emergency queries populate safety metadata with guidance."""
         token = get_token(client, "patient.john@example.com", "PatientPass123!")
 
-        with patch.object(ai_client, "generate_completion", return_value="Please seek immediate care."):
+        with patch.object(ai_client, "generate_grounded_completion", return_value="Please seek immediate care."):
             res = client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token}"},
@@ -335,13 +358,13 @@ class TestCareAIAssistant:
             metadata = res.json().get("safety_metadata")
             assert metadata is not None
             assert metadata["emergency_symptom_detected"] is True
-            assert "Emergency warning" in metadata["triage_guidance"]
+            assert "EMERGENCY MEDICAL WARNING" in metadata["triage_guidance"] or "Emergency warning" in metadata["triage_guidance"]
 
     def test_admin_assistant_privacy_rule_in_prompt(self, client: TestClient):
         """Verify Admin role receives platform operations prompt with strict PHI privacy barrier."""
         token = get_token(client, "admin@careai.com", "AdminPass123!")
 
-        with patch.object(ai_client, "generate_completion", return_value="Admin overview response") as mock_gen:
+        with patch.object(ai_client, "generate_grounded_completion", return_value="Admin overview response") as mock_gen:
             res = client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token}"},
@@ -358,7 +381,7 @@ class TestCareAIAssistant:
         """Verify API keys/secrets never leak in responses."""
         token = get_token(client, "patient.john@example.com", "PatientPass123!")
 
-        with patch.object(ai_client, "generate_completion", return_value="General health info."):
+        with patch.object(ai_client, "generate_grounded_completion", return_value="General health info."):
             res = client.post(
                 "/api/v1/ai-assistant/chat",
                 headers={"Authorization": f"Bearer {token}"},

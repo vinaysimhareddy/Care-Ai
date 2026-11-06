@@ -35,13 +35,20 @@ router = APIRouter(prefix="/doctors", tags=["Doctors & Availability"])
 )
 def get_doctors_directory(
     specialization: Optional[str] = Query(None, description="Filter by specialization"),
+    search: Optional[str] = Query(
+        None,
+        alias="q",
+        min_length=2,
+        max_length=80,
+        description="Search approved doctor specialties and profile expertise text",
+    ),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
 ) -> List[DoctorProfile]:
     """List approved doctors available for consultation."""
     return doctor_service.list_approved_doctors(
-        db=db, specialization=specialization, skip=skip, limit=limit
+        db=db, specialization=specialization, search=search, skip=skip, limit=limit
     )
 
 

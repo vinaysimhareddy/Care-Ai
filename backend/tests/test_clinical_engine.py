@@ -147,7 +147,7 @@ class TestAIConfigEndpoints:
         token = get_auth_token(client, "admin.config@careai.com")
 
         # Set mock key
-        test_key = "AIzaSyFakeTestKeyForValidation123456"
+        test_key = "fake-test-gemini-key"
         res = client.post(
             "/api/v1/ai-assistant/config",
             headers={"Authorization": f"Bearer {token}"},
@@ -167,12 +167,27 @@ class TestAIConfigEndpoints:
         assert res_clear.status_code == status.HTTP_200_OK
         assert res_clear.json()["config"]["has_live_credentials"] is False
 
-    def test_chat_uses_clinical_engine_dynamically(self, client: TestClient, db_session: Session):
-        """Verify live chat turn invokes Clinical Engine and returns distinct, tailored answers."""
+    def test_non_admin_cannot_change_process_wide_gemini_configuration(self, client: TestClient, db_session: Session):
+        create_user(db_session, "patient.no-config@careai.com", UserRole.PATIENT, "Patient No Config")
+        token = get_auth_token(client, "patient.no-config@careai.com")
+        response = client.post(
+            "/api/v1/ai-assistant/config",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"api_key": "not-a-real-key"},
+        )
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_chat_abstains_without_authorized_evidence(self, client: TestClient, db_session: Session, monkeypatch):
+        """The chatbot must not use model memory when no approved or live evidence exists."""
         user = create_user(db_session, "patient.dynamic@careai.com", UserRole.PATIENT, "Dynamic Patient")
         token = get_auth_token(client, "patient.dynamic@careai.com")
+        monkeypatch.setattr(
+            ai_client,
+            "generate_grounded_completion",
+            lambda **kwargs: pytest.fail("generation must not run without authorized evidence"),
+        )
 
-        # Query 1: Dengue
+        # Query 1: general medical knowledge is unsupported without approved evidence.
         r1 = client.post(
             "/api/v1/ai-assistant/chat",
             headers={"Authorization": f"Bearer {token}"},
@@ -180,10 +195,9 @@ class TestAIConfigEndpoints:
         )
         assert r1.status_code == status.HTTP_200_OK
         text1 = r1.json()["assistant_response"]
-        assert "Dengue" in text1
-        assert "Hydration" in text1 or "fluids" in text1.lower()
+        assert "does not answer" in text1
 
-        # Query 2: Migraine
+        # Query 2: a different unsupported request also abstains.
         r2 = client.post(
             "/api/v1/ai-assistant/chat",
             headers={"Authorization": f"Bearer {token}"},
@@ -191,7 +205,4 @@ class TestAIConfigEndpoints:
         )
         assert r2.status_code == status.HTTP_200_OK
         text2 = r2.json()["assistant_response"]
-        assert "Migraine" in text2
-
-        # Verify they are completely different
-        assert text1 != text2
+        assert "does not answer" in text2

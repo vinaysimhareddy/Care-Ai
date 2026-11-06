@@ -9,6 +9,11 @@ export const doctorService = {
     return await api.get(`/doctors/directory${params}`);
   },
 
+  /** Search approved doctor specialty and profile expertise text. */
+  async searchApprovedDoctors(query) {
+    return await api.get(`/doctors/directory?q=${encodeURIComponent(query)}`);
+  },
+
   /**
    * Dynamically calculate available appointment slots for a doctor on a specific date.
    */

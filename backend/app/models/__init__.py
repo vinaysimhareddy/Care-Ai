@@ -11,6 +11,17 @@ from app.models.notification import Notification, NotificationType, Notification
 from app.models.medical_document import MedicalDocument, DocumentType
 from app.models.document_analysis import MedicalDocumentAnalysis, AnalysisStatus
 from app.models.ai_assistant import AIConversation, AIMessage
+from app.models.rag import KnowledgeSource, KnowledgeChunk
+from app.models.assignment import (
+    AssignmentEventType,
+    AssignmentStatus,
+    LabAssignment,
+    LabAssignmentEvent,
+    LabAssignmentPurpose,
+    PharmacyAssignment,
+    PharmacyAssignmentEvent,
+    PharmacyAssignmentPurpose,
+)
 from app.models.lab import (
     LabTest,
     LabOrder,
@@ -48,6 +59,16 @@ __all__ = [
     "AnalysisStatus",
     "AIConversation",
     "AIMessage",
+    "KnowledgeSource",
+    "KnowledgeChunk",
+    "AssignmentEventType",
+    "AssignmentStatus",
+    "LabAssignment",
+    "LabAssignmentEvent",
+    "LabAssignmentPurpose",
+    "PharmacyAssignment",
+    "PharmacyAssignmentEvent",
+    "PharmacyAssignmentPurpose",
     "LabTest",
     "LabOrder",
     "LabOrderItem",

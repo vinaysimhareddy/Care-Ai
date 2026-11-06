@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timezone, date
 from typing import List, Optional, Tuple
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func, or_, and_
+from sqlalchemy import func, or_, and_, false
 from fastapi import HTTPException, status
 
 from app.models.lab import (
@@ -37,8 +37,90 @@ from app.schemas.lab import (
 )
 from app.services.lab_critical_rules import evaluate_result_flag
 from app.services.notification_service import notification_service
+from app.models.assignment import AssignmentType, LabAssignmentPurpose
+from app.services.assignment_service import assignment_service
 
 logger = logging.getLogger("healthcare.lab.service")
+
+
+_LAB_PURPOSE_STATUSES = {
+    LabAssignmentPurpose.COLLECT_SAMPLE: {
+        LabOrderStatus.ORDERED,
+        LabOrderStatus.SAMPLE_PENDING,
+    },
+    # Processing can also be resumed from SAMPLE_PENDING after a rejected sample.
+    LabAssignmentPurpose.PROCESS_ORDER: {
+        LabOrderStatus.SAMPLE_PENDING,
+        LabOrderStatus.SAMPLE_COLLECTED,
+    },
+    LabAssignmentPurpose.ENTER_RESULTS: {LabOrderStatus.IN_PROGRESS},
+    LabAssignmentPurpose.VERIFY_RESULTS: {LabOrderStatus.RESULTS_ENTERED},
+    LabAssignmentPurpose.RELEASE_RESULTS: {LabOrderStatus.VERIFIED},
+}
+
+
+def _lab_scope_filter(scope):
+    clauses = []
+    for order_id, purposes in scope.items():
+        eligible_statuses = set()
+        for purpose in purposes:
+            eligible_statuses.update(_LAB_PURPOSE_STATUSES.get(purpose, set()))
+        if eligible_statuses:
+            clauses.append(
+                and_(
+                    LabOrder.id == order_id,
+                    LabOrder.status.in_(eligible_statuses),
+                )
+            )
+    return or_(*clauses) if clauses else false()
+
+
+def _lab_read_purposes(order: LabOrder):
+    """Return the stage-specific operational purpose(s) that permit a read."""
+    return {
+        LabOrderStatus.ORDERED: (LabAssignmentPurpose.COLLECT_SAMPLE,),
+        LabOrderStatus.SAMPLE_PENDING: (
+            LabAssignmentPurpose.COLLECT_SAMPLE,
+            LabAssignmentPurpose.PROCESS_ORDER,
+        ),
+        LabOrderStatus.SAMPLE_COLLECTED: (LabAssignmentPurpose.PROCESS_ORDER,),
+        LabOrderStatus.IN_PROGRESS: (LabAssignmentPurpose.ENTER_RESULTS,),
+        LabOrderStatus.RESULTS_ENTERED: (LabAssignmentPurpose.VERIFY_RESULTS,),
+        LabOrderStatus.VERIFIED: (LabAssignmentPurpose.RELEASE_RESULTS,),
+    }.get(order.status, ())
+
+
+def _require_lab_assignment(db: Session, order_id: int, user: User, purpose):
+    try:
+        return assignment_service.authorize_lab_assignment(
+            db, user, order_id, purpose
+        )
+    except HTTPException as exc:
+        # Conceal whether an order exists from staff without its exact grant.
+        if exc.status_code == status.HTTP_403_FORBIDDEN and exc.detail == (
+            "A current assignment for this exact operation is required."
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Lab order not found.",
+            ) from exc
+        raise
+
+
+def _require_lab_read_assignment(db: Session, order: LabOrder, user: User) -> None:
+    purposes = _lab_read_purposes(order)
+    for purpose in purposes:
+        try:
+            _require_lab_assignment(db, order.id, user, purpose)
+            return
+        except HTTPException as exc:
+            if exc.status_code not in {
+                status.HTTP_403_FORBIDDEN,
+                status.HTTP_404_NOT_FOUND,
+                status.HTTP_409_CONFLICT,
+            }:
+                raise
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lab order not found.")
 
 
 class LabService:
@@ -313,8 +395,10 @@ class LabService:
                         status_code=status.HTTP_403_FORBIDDEN,
                         detail="You are not authorized to inspect lab orders for unrelated patients.",
                     )
-        elif current_user.role in [UserRole.LAB_TECHNICIAN, UserRole.ADMIN]:
-            pass  # Allowed
+        elif current_user.role == UserRole.LAB_TECHNICIAN:
+            _require_lab_read_assignment(db, order, current_user)
+        elif current_user.role == UserRole.ADMIN:
+            pass  # Existing administrator read privilege is separate from staff grants.
         else:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized role.")
 
@@ -334,6 +418,13 @@ class LabService:
             )
 
         order.status = LabOrderStatus.CANCELLED
+        assignment_service.finish_target_operational_assignments(
+            db,
+            AssignmentType.LAB_ORDER,
+            order.id,
+            user.id,
+            completed=False,
+        )
         audit = LabAuditEvent(
             lab_order_id=order.id,
             action="ORDER_CANCELLED",
@@ -352,6 +443,7 @@ class LabService:
     @staticmethod
     def get_work_queue(
         db: Session,
+        current_user: User,
         status_filter: Optional[LabOrderStatus] = None,
         priority_filter: Optional[LabOrderPriority] = None,
         search: Optional[str] = None,
@@ -369,6 +461,12 @@ class LabService:
             )
             .filter(LabOrder.status != LabOrderStatus.CANCELLED)
         )
+
+        if current_user.role == UserRole.LAB_TECHNICIAN:
+            scope = assignment_service.get_lab_assignment_scope(db, current_user)
+            query = query.filter(_lab_scope_filter(scope))
+        elif current_user.role != UserRole.ADMIN:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
         if status_filter:
             query = query.filter(LabOrder.status == status_filter)
@@ -412,6 +510,10 @@ class LabService:
         order = db.query(LabOrder).filter(LabOrder.id == order_id).first()
         if not order:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lab order not found.")
+
+        _require_lab_assignment(
+            db, order_id, tech_user, LabAssignmentPurpose.COLLECT_SAMPLE
+        )
 
         if order.status in [LabOrderStatus.RELEASED, LabOrderStatus.CANCELLED]:
             raise HTTPException(
@@ -474,6 +576,10 @@ class LabService:
         if not order:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lab order not found.")
 
+        _require_lab_assignment(
+            db, order_id, tech_user, LabAssignmentPurpose.PROCESS_ORDER
+        )
+
         if order.status not in [LabOrderStatus.SAMPLE_COLLECTED, LabOrderStatus.SAMPLE_PENDING]:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -513,6 +619,10 @@ class LabService:
         )
         if not order:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lab order not found.")
+
+        _require_lab_assignment(
+            db, order_id, tech_user, LabAssignmentPurpose.ENTER_RESULTS
+        )
 
         if order.status in [LabOrderStatus.RELEASED, LabOrderStatus.CANCELLED]:
             raise HTTPException(
@@ -632,6 +742,10 @@ class LabService:
         if not order:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lab order not found.")
 
+        _require_lab_assignment(
+            db, order_id, tech_user, LabAssignmentPurpose.VERIFY_RESULTS
+        )
+
         if order.status != LabOrderStatus.RESULTS_ENTERED:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -645,6 +759,9 @@ class LabService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Cannot verify order: Missing result for item '{item.test.test_name}'.",
                 )
+            assignment_service.ensure_result_separation_of_duties(
+                db, item.result.id, tech_user.id
+            )
             item.result.verified_by_user_id = tech_user.id
             item.result.verified_at = now
             item.result.verification_notes = verification_notes
@@ -681,6 +798,10 @@ class LabService:
         if not order:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lab order not found.")
 
+        _require_lab_assignment(
+            db, order_id, tech_user, LabAssignmentPurpose.RELEASE_RESULTS
+        )
+
         if order.status != LabOrderStatus.VERIFIED:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -689,6 +810,13 @@ class LabService:
 
         now = datetime.now(timezone.utc)
         order.status = LabOrderStatus.RELEASED
+        assignment_service.finish_target_operational_assignments(
+            db,
+            AssignmentType.LAB_ORDER,
+            order.id,
+            tech_user.id,
+            completed=True,
+        )
 
         audit = LabAuditEvent(
             lab_order_id=order.id,
@@ -760,46 +888,61 @@ class LabService:
     # 5. DASHBOARD & OPERATIONAL STATISTICS
     # -----------------------------------------------------------------------
     @staticmethod
-    def get_lab_queue_stats(db: Session) -> LabQueueStats:
-        """Aggregate real-time statistics for the Lab Technician dashboard."""
+    def get_lab_queue_stats(db: Session, current_user: User) -> LabQueueStats:
+        """Aggregate statistics within the authenticated staff member's target scope."""
         today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        is_admin = current_user.role == UserRole.ADMIN
+        if is_admin:
+            target_ids = None
+        elif current_user.role == UserRole.LAB_TECHNICIAN:
+            target_ids = {
+                order_id
+                for order_id, purposes in assignment_service.get_lab_assignment_scope(
+                    db, current_user
+                ).items()
+                if purposes.intersection(
+                    set(LabAssignmentPurpose) - {LabAssignmentPurpose.HISTORICAL_REVIEW}
+                )
+            }
+        else:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
-        pending_samples = (
-            db.query(func.count(LabOrder.id))
-            .filter(LabOrder.status.in_([LabOrderStatus.ORDERED, LabOrderStatus.SAMPLE_PENDING]))
-            .scalar()
-            or 0
-        )
-        samples_collected_today = (
+        def scoped(query, column):
+            return query if target_ids is None else query.filter(column.in_(target_ids))
+
+        pending_samples = scoped(
+            db.query(func.count(LabOrder.id)).filter(
+                LabOrder.status.in_([LabOrderStatus.ORDERED, LabOrderStatus.SAMPLE_PENDING])
+            ), LabOrder.id,
+        ).scalar() or 0
+        samples_collected_today = scoped(
             db.query(func.count(LabSample.id))
-            .filter(LabSample.collected_at >= today_start)
-            .scalar()
-            or 0
-        )
-        tests_in_progress = (
-            db.query(func.count(LabOrder.id))
-            .filter(LabOrder.status.in_([LabOrderStatus.SAMPLE_COLLECTED, LabOrderStatus.IN_PROGRESS]))
-            .scalar()
-            or 0
-        )
-        results_awaiting_verification = (
-            db.query(func.count(LabOrder.id))
-            .filter(LabOrder.status == LabOrderStatus.RESULTS_ENTERED)
-            .scalar()
-            or 0
-        )
-        completed_tests_today = (
-            db.query(func.count(LabOrder.id))
-            .filter(LabOrder.status == LabOrderStatus.RELEASED, LabOrder.updated_at >= today_start)
-            .scalar()
-            or 0
-        )
-        critical_alerts_count = (
+            .join(LabOrder, LabOrder.id == LabSample.lab_order_id)
+            .filter(LabSample.collected_at >= today_start),
+            LabOrder.id,
+        ).scalar() or 0
+        tests_in_progress = scoped(
+            db.query(func.count(LabOrder.id)).filter(
+                LabOrder.status.in_([LabOrderStatus.SAMPLE_COLLECTED, LabOrderStatus.IN_PROGRESS])
+            ), LabOrder.id,
+        ).scalar() or 0
+        results_awaiting_verification = scoped(
+            db.query(func.count(LabOrder.id)).filter(
+                LabOrder.status == LabOrderStatus.RESULTS_ENTERED
+            ), LabOrder.id,
+        ).scalar() or 0
+        completed_tests_today = scoped(
+            db.query(func.count(LabOrder.id)).filter(
+                LabOrder.status == LabOrderStatus.RELEASED,
+                LabOrder.updated_at >= today_start,
+            ), LabOrder.id,
+        ).scalar() or 0
+        critical_alerts_count = scoped(
             db.query(func.count(LabResult.id))
-            .filter(LabResult.is_critical.is_(True))
-            .scalar()
-            or 0
-        )
+            .join(LabOrderItem, LabOrderItem.id == LabResult.lab_order_item_id)
+            .filter(LabResult.is_critical.is_(True)),
+            LabOrderItem.lab_order_id,
+        ).scalar() or 0
 
         return LabQueueStats(
             pending_samples=pending_samples,

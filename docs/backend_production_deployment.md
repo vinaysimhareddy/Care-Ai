@@ -70,7 +70,7 @@ Because [render.yaml](file:///c:/Users/pillu/.gemini/antigravity-ide/scratch/ai-
 | `SECRET_KEY` | Generate secure random 64-char string (e.g. `openssl rand -hex 32`) | JWT cryptographic signing |
 | `ALGORITHM` | `HS256` | JWT algorithm |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | 24-hour token validity |
-| `ALLOWED_ORIGINS` | `https://careai.vercel.app,http://localhost:5173` | Allowed CORS origins |
+| `ALLOWED_ORIGINS` | `https://careai.vercel.app,http://localhost:5174` | Allowed CORS origins |
 | `PYTHON_VERSION` | `3.12.9` | Pins Python version |
 | `AI_PROVIDER` | `gemini` | Gemini AI provider |
 | `AI_MODEL_NAME` | `gemini-1.5-flash` | Gemini model |

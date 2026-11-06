@@ -4,12 +4,15 @@ Executes strictly parameterized queries with identity and RBAC enforcement.
 Guarantees zero model-generated SQL and prevents hallucination of application metrics.
 """
 import logging
+import json
 from datetime import datetime, date, time, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from sqlalchemy import func, and_, or_
 from sqlalchemy.orm import Session
 
 from app.models.user import User, UserRole
+from app.models.assignment import LabAssignmentPurpose, PharmacyAssignmentPurpose
+from app.services.assignment_service import assignment_service
 from app.models.patient import PatientProfile
 from app.models.doctor import DoctorProfile, DoctorApprovalStatus
 from app.models.appointment import Appointment, AppointmentStatus
@@ -162,7 +165,7 @@ class ContextRetrievalService:
                 },
             }
         except Exception as err:
-            logger.error(f"Error compiling admin context: {err}")
+            logger.error("Error compiling admin context (%s).", type(err).__name__)
             return {"error": "Failed to compile aggregate administrative metrics."}
 
     # -------------------------------------------------------------------------
@@ -239,7 +242,7 @@ class ContextRetrievalService:
                 db.query(LabOrder)
                 .filter(
                     LabOrder.patient_id == patient_profile.id,
-                    LabOrder.status.in_([LabOrderStatus.RELEASED, LabOrderStatus.VERIFIED]),
+                    LabOrder.status == LabOrderStatus.RELEASED,
                 )
                 .order_by(LabOrder.ordered_at.desc())
                 .limit(10)
@@ -266,7 +269,7 @@ class ContextRetrievalService:
                 "lab_reports": formatted_labs,
             }
         except Exception as err:
-            logger.error(f"Error compiling patient context for user {user.id}: {err}")
+            logger.error("Error compiling patient context (%s).", type(err).__name__)
             return {"has_profile": True, "error": "Could not compile complete patient clinical history."}
 
     # -------------------------------------------------------------------------
@@ -361,7 +364,7 @@ class ContextRetrievalService:
                 "recent_lab_orders": formatted_labs,
             }
         except Exception as err:
-            logger.error(f"Error compiling doctor context: {err}")
+            logger.error("Error compiling doctor context (%s).", type(err).__name__)
             return {"has_profile": True, "error": "Could not compile complete clinical practice context."}
 
     # -------------------------------------------------------------------------
@@ -370,10 +373,26 @@ class ContextRetrievalService:
     def get_lab_context(self, db: Session, user: User) -> Dict[str, Any]:
         """Retrieve diagnostic specimen queue, testing workload, and critical panic alerts."""
         try:
+            scope = assignment_service.get_lab_assignment_scope(db, user)
+            collect_ids = [
+                target_id for target_id, purposes in scope.items()
+                if LabAssignmentPurpose.COLLECT_SAMPLE in purposes
+            ]
+            verify_ids = [
+                target_id for target_id, purposes in scope.items()
+                if LabAssignmentPurpose.VERIFY_RESULTS in purposes
+            ]
+            operational_ids = [
+                target_id for target_id, purposes in scope.items()
+                if purposes.intersection(set(LabAssignmentPurpose) - {LabAssignmentPurpose.HISTORICAL_REVIEW})
+            ]
             # 4a. Orders awaiting specimen collection
             pending_samples = (
                 db.query(LabOrder)
-                .filter(LabOrder.status == LabOrderStatus.SAMPLE_PENDING)
+                .filter(
+                    LabOrder.id.in_(collect_ids),
+                    LabOrder.status == LabOrderStatus.SAMPLE_PENDING,
+                )
                 .order_by(LabOrder.ordered_at.asc())
                 .limit(10)
                 .all()
@@ -393,7 +412,10 @@ class ContextRetrievalService:
             # 4b. Orders with results entered awaiting verification
             awaiting_verification = (
                 db.query(LabOrder)
-                .filter(LabOrder.status == LabOrderStatus.RESULTS_ENTERED)
+                .filter(
+                    LabOrder.id.in_(verify_ids),
+                    LabOrder.status == LabOrderStatus.RESULTS_ENTERED,
+                )
                 .order_by(LabOrder.ordered_at.asc())
                 .limit(10)
                 .all()
@@ -411,6 +433,7 @@ class ContextRetrievalService:
             # 4c. Overall lab status counts
             status_counts_raw = (
                 db.query(LabOrder.status, func.count(LabOrder.id))
+                .filter(LabOrder.id.in_(operational_ids))
                 .group_by(LabOrder.status)
                 .all()
             )
@@ -423,8 +446,10 @@ class ContextRetrievalService:
             # 4d. Critical panic results recently flagged
             panic_results = (
                 db.query(LabResult)
+                .join(LabOrderItem, LabOrderItem.id == LabResult.lab_order_item_id)
                 .filter(LabResult.result_flag == ResultFlag.CRITICAL)
-                .order_by(LabResult.created_at.desc())
+                .filter(LabOrderItem.lab_order_id.in_(operational_ids))
+                .order_by(LabResult.entered_at.desc())
                 .limit(5)
                 .all()
             )
@@ -445,7 +470,7 @@ class ContextRetrievalService:
                 "critical_panic_alerts": formatted_panics,
             }
         except Exception as err:
-            logger.error(f"Error compiling lab context: {err}")
+            logger.error("Error compiling lab context (%s).", type(err).__name__)
             return {"error": "Could not compile laboratory diagnostic context."}
 
     # -------------------------------------------------------------------------
@@ -454,10 +479,23 @@ class ContextRetrievalService:
     def get_pharmacy_context(self, db: Session, user: User) -> Dict[str, Any]:
         """Retrieve active dispensary queue, prescriptions awaiting pharmacist review, and dispensing load."""
         try:
+            scope = assignment_service.get_pharmacy_assignment_scope(db, user)
+            review_ids = [
+                target_id for target_id, purposes in scope.items()
+                if PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION in purposes
+            ]
+            dispense_ids = [
+                target_id for target_id, purposes in scope.items()
+                if PharmacyAssignmentPurpose.DISPENSE_PRESCRIPTION in purposes
+            ]
+            operational_ids = [*review_ids, *dispense_ids]
             # 5a. Prescriptions under review / newly prescribed
             pending_review = (
                 db.query(Prescription)
-                .filter(Prescription.status.in_([PrescriptionStatus.PRESCRIBED, PrescriptionStatus.UNDER_REVIEW]))
+                .filter(
+                    Prescription.id.in_(review_ids),
+                    Prescription.status.in_([PrescriptionStatus.PRESCRIBED, PrescriptionStatus.UNDER_REVIEW]),
+                )
                 .order_by(Prescription.created_at.asc())
                 .limit(10)
                 .all()
@@ -477,7 +515,10 @@ class ContextRetrievalService:
             # 5b. Prescriptions ready for dispensing
             ready_dispense = (
                 db.query(Prescription)
-                .filter(Prescription.status == PrescriptionStatus.READY)
+                .filter(
+                    Prescription.id.in_(dispense_ids),
+                    Prescription.status == PrescriptionStatus.READY,
+                )
                 .order_by(Prescription.created_at.asc())
                 .limit(10)
                 .all()
@@ -494,6 +535,7 @@ class ContextRetrievalService:
             # 5c. Overall counts by status
             rx_counts_raw = (
                 db.query(Prescription.status, func.count(Prescription.id))
+                .filter(Prescription.id.in_(operational_ids))
                 .group_by(Prescription.status)
                 .all()
             )
@@ -510,7 +552,7 @@ class ContextRetrievalService:
                 "ready_for_dispensing_queue": formatted_ready,
             }
         except Exception as err:
-            logger.error(f"Error compiling pharmacy context: {err}")
+            logger.error("Error compiling pharmacy context (%s).", type(err).__name__)
             return {"error": "Could not compile pharmacy dispensary queue."}
 
 
@@ -521,55 +563,63 @@ def get_context_for_role(db: Session, user: User, message: str = "") -> str:
     """Format authorized live database context as a clear, grounded markdown block."""
     if user.role == UserRole.ADMIN:
         ctx = context_retrieval_service.get_admin_context(db)
-        return (
-            f"ADMIN METRICS:\n"
-            f"- Total Users: {ctx.get('total_users', 0)}\n"
-            f"- Role Counts: {ctx.get('role_counts', {})}\n"
-            f"- Doctor Approvals: {ctx.get('doctor_approvals', {})}\n"
-            f"- Total Appointments: {ctx.get('total_appointments', 0)}\n"
-            f"- Appointments Today: {ctx.get('appointments_today', 0)}\n"
-            f"- Lab Orders: {ctx.get('lab_orders', {})}\n"
-            f"- Prescriptions: {ctx.get('prescriptions', {})}"
-        )
+        if "error" in ctx:
+            return ""
+        # Admin chatbot evidence is intentionally limited to aggregate metrics.
+        return "ADMIN_AGGREGATE_METRICS:\n" + json.dumps(ctx, ensure_ascii=False, sort_keys=True)
     elif user.role == UserRole.PATIENT:
         ctx = context_retrieval_service.get_patient_context(db, user)
-        rxs = ctx.get("active_prescriptions", [])
-        rx_lines = []
-        for rx in rxs:
-            rx_lines.append(f"Diagnosis: {rx.get('diagnosis')} (Dr: {rx.get('doctor_name')})")
-            for item in rx.get("items", []):
-                rx_lines.append(f"- {item.get('medication_name')} ({item.get('dosage')}): {item.get('frequency')} for {item.get('duration')}. Instructions: {item.get('instructions')}")
-        return (
-            f"PATIENT HEALTH CONTEXT:\n"
-            f"Active Prescriptions:\n" + ("\n".join(rx_lines) if rx_lines else "None") + "\n"
-            f"Recent Lab Tests: {len(ctx.get('recent_lab_results', []))}\n"
-            f"Upcoming Appointments: {len(ctx.get('upcoming_appointments', []))}"
+        if "error" in ctx or not ctx.get("has_profile"):
+            return ""
+        return "PATIENT_OWNED_RECORDS:\n" + json.dumps(
+            {
+                "allergies": ctx.get("allergies", []),
+                "chronic_conditions": ctx.get("chronic_conditions", []),
+                "prescriptions": ctx.get("prescriptions", []),
+                "appointments": ctx.get("appointments", []),
+                "released_lab_reports": ctx.get("lab_reports", []),
+            },
+            ensure_ascii=False,
+            sort_keys=True,
         )
     elif user.role == UserRole.DOCTOR:
         ctx = context_retrieval_service.get_doctor_context(db, user)
-        return (
-            f"DOCTOR CLINICAL SCHEDULE:\n"
-            f"Total Appointments Today: {ctx.get('today_appointment_count', 0)}\n"
-            f"Schedule List: {ctx.get('today_schedule', [])}\n"
-            f"Pending Lab Orders: {len(ctx.get('pending_lab_orders', []))}"
+        if "error" in ctx or not ctx.get("has_profile"):
+            return ""
+        return "DOCTOR_AUTHORIZED_SCHEDULE_AND_ORDERS:\n" + json.dumps(
+            {
+                "appointments_today": ctx.get("appointments_today", []),
+                "upcoming_appointments": ctx.get("upcoming_appointments", []),
+                "doctor_authored_lab_orders": ctx.get("recent_lab_orders", []),
+            },
+            ensure_ascii=False,
+            sort_keys=True,
         )
     elif user.role == UserRole.LAB_TECHNICIAN:
         ctx = context_retrieval_service.get_lab_context(db, user)
-        return (
-            f"LAB WORKLIST:\n"
-            f"Total Orders: {ctx.get('total_orders', 0)}\n"
-            f"Status Breakdown: {ctx.get('status_breakdown', {})}\n"
-            f"Samples Pending Collection: {len(ctx.get('samples_pending_collection', []))}\n"
-            f"Results Awaiting Verification: {len(ctx.get('results_awaiting_verification', []))}\n"
-            f"Critical Panic Alerts: {len(ctx.get('critical_panic_alerts', []))}"
+        if "error" in ctx or not ctx.get("total_orders"):
+            return ""
+        return "LAB_ASSIGNED_OPERATIONAL_CONTEXT:\n" + json.dumps(
+            {
+                "total_orders": ctx.get("total_orders", 0),
+                "status_breakdown": ctx.get("status_breakdown", {}),
+                "samples_pending_collection": len(ctx.get("samples_pending_collection", [])),
+                "results_awaiting_verification": len(ctx.get("results_awaiting_verification", [])),
+                "critical_alert_count": len(ctx.get("critical_panic_alerts", [])),
+            },
+            sort_keys=True,
         )
     elif user.role == UserRole.PHARMACY_STAFF:
         ctx = context_retrieval_service.get_pharmacy_context(db, user)
-        return (
-            f"PHARMACY DISPENSARY QUEUE:\n"
-            f"Total Prescriptions: {ctx.get('total_prescriptions', 0)}\n"
-            f"Status Breakdown: {ctx.get('status_breakdown', {})}\n"
-            f"Awaiting Review: {len(ctx.get('awaiting_review_queue', []))}\n"
-            f"Ready for Dispensing: {len(ctx.get('ready_for_dispensing_queue', []))}"
+        if "error" in ctx or not ctx.get("total_prescriptions"):
+            return ""
+        return "PHARMACY_ASSIGNED_OPERATIONAL_CONTEXT:\n" + json.dumps(
+            {
+                "total_prescriptions": ctx.get("total_prescriptions", 0),
+                "status_breakdown": ctx.get("status_breakdown", {}),
+                "awaiting_review": len(ctx.get("awaiting_review_queue", [])),
+                "ready_for_dispensing": len(ctx.get("ready_for_dispensing_queue", [])),
+            },
+            sort_keys=True,
         )
     return ""

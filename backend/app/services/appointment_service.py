@@ -56,6 +56,10 @@ class AppointmentService:
         doctor_profile = (
             db.query(DoctorProfile)
             .filter(DoctorProfile.id == appointment_in.doctor_id)
+            # Serialize bookings for a doctor so concurrent requests recheck
+            # committed overlapping appointments after acquiring the row lock.
+            .populate_existing()
+            .with_for_update()
             .first()
         )
         if not doctor_profile:

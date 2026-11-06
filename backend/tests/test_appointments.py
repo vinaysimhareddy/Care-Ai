@@ -1,6 +1,8 @@
 """Comprehensive automated tests for Appointment Management Module."""
 from datetime import datetime, timedelta, timezone
+import pytest
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models.user import User, UserRole
@@ -8,6 +10,8 @@ from app.models.doctor import DoctorProfile, DoctorApprovalStatus
 from app.models.patient import PatientProfile
 from app.models.appointment import Appointment, AppointmentStatus
 from app.core.security import get_password_hash, create_access_token
+from app.schemas.appointment import AppointmentCreate
+from app.services.appointment_service import appointment_service
 
 
 def create_test_user(db: Session, email: str, role: UserRole, full_name: str) -> User:
@@ -45,6 +49,29 @@ def get_auth_headers(user: User) -> dict:
     """Generate bearer token authorization headers for a given user."""
     token = create_access_token(subject=str(user.id), role=user.role.value)
     return {"Authorization": f"Bearer {token}"}
+
+
+def test_appointment_service_rejects_duplicate_slot(db_session: Session):
+    patient = create_test_user(db_session, "patient-chat-booking@example.com", UserRole.PATIENT, "Patient Booking")
+    doctor = create_test_user(db_session, "doctor-chat-booking@example.com", UserRole.DOCTOR, "Dr. Booking")
+    doctor_profile = db_session.query(DoctorProfile).filter(DoctorProfile.user_id == doctor.id).one()
+    slot_start = datetime.now(timezone.utc) + timedelta(days=3)
+    slot_start = slot_start.replace(hour=12, minute=0, second=0, microsecond=0)
+    if slot_start <= datetime.now(timezone.utc):
+        slot_start += timedelta(days=1)
+    request = AppointmentCreate(
+        doctor_id=doctor_profile.id,
+        scheduled_start=slot_start,
+        scheduled_end=slot_start + timedelta(minutes=30),
+        reason="Follow-up consultation",
+    )
+
+    created = appointment_service.create_appointment(db_session, patient, request)
+    assert created.status == AppointmentStatus.PENDING
+
+    with pytest.raises(HTTPException) as exc_info:
+        appointment_service.create_appointment(db_session, patient, request)
+    assert exc_info.value.status_code == 409
 
 
 # ---------------------------------------------------------------------------

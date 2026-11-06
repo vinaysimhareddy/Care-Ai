@@ -11,6 +11,8 @@ from app.models.patient import PatientProfile
 from app.models.availability import DoctorAvailability
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
+from app.models.assignment import LabAssignmentPurpose, PharmacyAssignmentPurpose
+from app.services.assignment_service import assignment_service
 from app.models.medical_document import MedicalDocument, DocumentType
 from app.models.lab import (
     LabTest,
@@ -418,6 +420,30 @@ class TestSystemIntegrationE2E:
         order_id = order_res.json()["id"]
         order_item_id = order_res.json()["items"][0]["id"]
 
+        for purpose in (
+            LabAssignmentPurpose.COLLECT_SAMPLE,
+            LabAssignmentPurpose.PROCESS_ORDER,
+            LabAssignmentPurpose.ENTER_RESULTS,
+            LabAssignmentPurpose.VERIFY_RESULTS,
+        ):
+            assignment_service.grant_lab_assignment(
+                db_session, self.admin, order_id, self.lab_tech.id, purpose
+            )
+        verifier = make_user(
+            db_session,
+            "audit.labverifier@careai.com",
+            UserRole.LAB_TECHNICIAN,
+            "Morgan Chen",
+        )
+        verifier_headers = auth_header(verifier)
+        for purpose in (
+            LabAssignmentPurpose.VERIFY_RESULTS,
+            LabAssignmentPurpose.RELEASE_RESULTS,
+        ):
+            assignment_service.grant_lab_assignment(
+                db_session, self.admin, order_id, verifier.id, purpose
+            )
+
         # 2. Lab Tech views work queue
         queue_res = client.get("/api/v1/lab/queue?priority=STAT", headers=lab_headers)
         assert queue_res.status_code == status.HTTP_200_OK
@@ -462,16 +488,23 @@ class TestSystemIntegrationE2E:
         assert result_res.json()["status"] == "RESULTS_ENTERED"
 
         # 6. Lab Tech verifies results
-        verify_res = client.post(
+        same_technician_verify = client.post(
             f"/api/v1/lab/orders/{order_id}/verify",
             headers=lab_headers,
+            json={"verification_notes": "Result author must not self-verify."},
+        )
+        assert same_technician_verify.status_code == status.HTTP_403_FORBIDDEN
+
+        verify_res = client.post(
+            f"/api/v1/lab/orders/{order_id}/verify",
+            headers=verifier_headers,
             json={"verification_notes": "Quality control standard confirmed"},
         )
         assert verify_res.status_code == status.HTTP_200_OK
         assert verify_res.json()["status"] == "VERIFIED"
 
         # 7. Lab Tech releases report
-        release_res = client.post(f"/api/v1/lab/orders/{order_id}/release", headers=lab_headers)
+        release_res = client.post(f"/api/v1/lab/orders/{order_id}/release", headers=verifier_headers)
         assert release_res.status_code == status.HTTP_200_OK
         assert release_res.json()["status"] == "RELEASED"
 
@@ -525,6 +558,20 @@ class TestSystemIntegrationE2E:
         )
         assert rx_res.status_code == status.HTTP_201_CREATED
         rx_id = rx_res.json()["id"]
+        assignment_service.grant_pharmacy_assignment(
+            db_session,
+            self.admin,
+            rx_id,
+            self.pharm_staff.id,
+            PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION,
+        )
+        assignment_service.grant_pharmacy_assignment(
+            db_session,
+            self.admin,
+            rx_id,
+            self.pharm_staff.id,
+            PharmacyAssignmentPurpose.DISPENSE_PRESCRIPTION,
+        )
 
         # 2. Pharmacy staff reviews queue
         queue_res = client.get("/api/v1/pharmacy/prescriptions?status=PRESCRIBED", headers=pharm_headers)

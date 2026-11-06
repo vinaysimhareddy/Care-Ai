@@ -58,6 +58,7 @@ def get_pharmacy_prescriptions(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     items, _ = pharmacy_service.get_pharmacy_queue(
         db=db,
+        current_user=current_user,
         status_filter=status_filter,
         search=search,
         risk_level=risk_level,
