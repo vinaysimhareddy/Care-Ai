@@ -34,23 +34,7 @@ class DocumentAnalysisService:
         Extract readable text from an owned medical document and run responsible AI clinical insight analysis.
         Strictly restricted to the owning patient.
         """
-        if current_user.role != UserRole.PATIENT:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only registered patient document owners can request AI analysis.",
-            )
-
-        patient_profile = (
-            db.query(PatientProfile)
-            .filter(PatientProfile.user_id == current_user.id)
-            .first()
-        )
-        if not patient_profile:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Patient profile not found.",
-            )
-
+        # RBAC Authorization: Patients, Doctors, Lab Technicians, and Admins can trigger AI analysis
         doc = db.query(MedicalDocument).filter(MedicalDocument.id == document_id).first()
         if not doc:
             raise HTTPException(
@@ -58,10 +42,21 @@ class DocumentAnalysisService:
                 detail=f"Medical document #{document_id} not found.",
             )
 
-        if doc.patient_id != patient_profile.id:
+        if current_user.role == UserRole.PATIENT:
+            patient_profile = (
+                db.query(PatientProfile)
+                .filter(PatientProfile.user_id == current_user.id)
+                .first()
+            )
+            if not patient_profile or doc.patient_id != patient_profile.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You are not authorized to analyze this medical document.",
+                )
+        elif current_user.role not in [UserRole.DOCTOR, UserRole.LAB_TECHNICIAN, UserRole.ADMIN]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="You are not authorized to analyze this medical document.",
+                detail="Unauthorized to request medical document AI analysis.",
             )
 
         # Reuse existing completed analysis if available to avoid duplicate redundant processing
@@ -196,6 +191,8 @@ class DocumentAnalysisService:
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Only registered doctors can view patient document analyses.",
                 )
+            # Check appointment relationship or lab order relationship
+            from app.models.lab import LabOrder
             has_appt = (
                 db.query(Appointment)
                 .filter(
@@ -204,15 +201,25 @@ class DocumentAnalysisService:
                 )
                 .first()
             )
-            if not has_appt:
+            has_order = (
+                db.query(LabOrder)
+                .filter(
+                    LabOrder.doctor_id == doctor_profile.id,
+                    LabOrder.patient_id == doc.patient_id,
+                )
+                .first()
+            )
+            if not (has_appt or has_order):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="You do not have clinical authorization to view this patient's analysis.",
                 )
+        elif current_user.role in [UserRole.LAB_TECHNICIAN, UserRole.ADMIN]:
+            pass
         else:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Admins and unauthorized users cannot access patient medical document analyses.",
+                detail="Unauthorized user cannot access patient medical document analyses.",
             )
 
         analysis = (

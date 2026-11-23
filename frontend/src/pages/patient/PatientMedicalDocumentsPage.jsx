@@ -18,11 +18,13 @@ import {
   X,
   Save,
   Sparkles,
+  Camera,
 } from 'lucide-react';
 
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
+import CameraModal from '../../components/common/CameraModal';
 import medicalDocumentService from '../../services/medicalDocumentService';
 import { DocumentAnalysisModal } from '../../components/patient/DocumentAnalysisModal';
 import { formatDateTime } from '../../utils/formatters';
@@ -52,6 +54,7 @@ export function PatientMedicalDocumentsPage() {
   const [uploadDocType, setUploadDocType] = useState('LAB_REPORT');
   const [uploadDescription, setUploadDescription] = useState('');
   const [dragActive, setDragActive] = useState(false);
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const fileInputRef = useRef(null);
 
   // Edit Modal State
@@ -142,6 +145,16 @@ export function PatientMedicalDocumentsPage() {
       const defaultName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
       setUploadTitle(defaultName.replace(/[\-_]/g, ' '));
     }
+  };
+
+  const handleCameraCapture = (file) => {
+    setUploadFile(file);
+    setErrorMessage(null);
+    if (!uploadTitle) {
+      setUploadTitle(`Camera Scan - ${new Date().toLocaleDateString()}`);
+    }
+    setSuccessMessage('Snapshot captured from camera. Ready to upload.');
+    setTimeout(() => setSuccessMessage(null), 3000);
   };
 
   const handleUploadSubmit = async (e) => {
@@ -384,6 +397,33 @@ export function PatientMedicalDocumentsPage() {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Scan with Camera Button */}
+            <div style={{ marginBottom: '1.25rem' }}>
+              <button
+                type="button"
+                onClick={() => setCameraModalOpen(true)}
+                style={{
+                  width: '100%',
+                  padding: '0.625rem 1rem',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--primary-300)',
+                  background: 'var(--primary-50)',
+                  color: 'var(--primary-700)',
+                  fontWeight: 700,
+                  fontSize: '0.8125rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.5rem',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <Camera size={16} color="var(--primary-600)" />
+                Snap / Scan Report with Camera
+              </button>
             </div>
 
             {/* Document Title */}
@@ -787,6 +827,15 @@ export function PatientMedicalDocumentsPage() {
         isLoading={analysisLoading}
         error={analysisError}
         onRetry={() => selectedDocForAnalysis && handleAnalyzeDocument(selectedDocForAnalysis)}
+      />
+
+      {/* Camera Document Scanner Modal */}
+      <CameraModal
+        isOpen={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onCapture={handleCameraCapture}
+        title="Snap / Scan Health Document"
+        subtitle="Position your lab report sheet or X-ray in the frame and capture a high-clarity snapshot."
       />
     </div>
   );

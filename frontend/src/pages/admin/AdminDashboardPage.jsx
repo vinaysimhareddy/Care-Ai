@@ -19,6 +19,7 @@ import {
   Zap,
   X,
   FlaskConical,
+  Pill,
 } from 'lucide-react';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
@@ -31,6 +32,8 @@ import { formatDateTime, formatDate } from '../../utils/formatters';
 export function AdminDashboardPage() {
   const [dashboardData, setDashboardData] = useState(null);
   const [pendingDoctors, setPendingDoctors] = useState([]);
+  const [pendingStaff, setPendingStaff] = useState([]);
+  const [reviewTab, setReviewTab] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [actionMessage, setActionMessage] = useState(null);
@@ -45,7 +48,6 @@ export function AdminDashboardPage() {
   const [staffSubmitting, setStaffSubmitting] = useState(false);
   const [staffError, setStaffError] = useState(null);
 
-
   useEffect(() => {
     loadAdminDashboard();
   }, []);
@@ -54,12 +56,14 @@ export function AdminDashboardPage() {
     try {
       setLoading(true);
       setError(null);
-      const [dash, pending] = await Promise.all([
+      const [dash, pendingDocs, pendingStf] = await Promise.all([
         dashboardService.getAdminDashboard(),
         doctorService.getPendingDoctors().catch(() => []),
+        adminService.getPendingStaff().catch(() => []),
       ]);
       setDashboardData(dash);
-      setPendingDoctors(pending || []);
+      setPendingDoctors(pendingDocs || []);
+      setPendingStaff(pendingStf || []);
     } catch (err) {
       console.error('Failed to load admin dashboard data:', err);
       setError(err.message || 'Failed to load system administration dashboard.');
@@ -78,6 +82,21 @@ export function AdminDashboardPage() {
       loadAdminDashboard();
     } catch (err) {
       console.error('Review action failed:', err);
+      setActionMessage(err.message || 'Failed to update doctor approval status.');
+    }
+  };
+
+  const handleReviewStaff = async (userId, status) => {
+    try {
+      await adminService.reviewStaff(userId, {
+        approval_status: status,
+        rejection_reason: status === 'REJECTED' ? 'Application declined by administrator' : null,
+      });
+      setActionMessage(`Staff account ${status.toLowerCase()} successfully.`);
+      loadAdminDashboard();
+    } catch (err) {
+      console.error('Review staff action failed:', err);
+      setActionMessage(err.message || 'Failed to update staff approval status.');
     }
   };
 
@@ -273,23 +292,51 @@ export function AdminDashboardPage() {
         </Card>
       </div>
 
-      {/* Main Grid: Doctor Verification Queue & Platform Activity */}
+      {/* Main Grid: Professional & Staff Verification Queue & Platform Activity */}
       <div className="grid grid-cols-2 gap-6" style={{ marginBottom: '2rem' }}>
-        {/* Doctor Verification Queue */}
+        {/* Professional & Staff Verification Queue */}
         <Card
-          title="Doctor Credential Verification Queue"
-          subtitle="Review medical license credentials before allowing clinical consultations"
+          title="Professional & Staff Verification Queue"
+          subtitle="Review and approve Doctor, Lab Technician, and Pharmacy Staff requests before granting access"
           headerAction={
-            <Badge variant={pendingDoctors.length > 0 ? 'amber' : 'green'}>
-              {pendingDoctors.length} Awaiting Review
+            <Badge variant={pendingDoctors.length + pendingStaff.length > 0 ? 'amber' : 'green'}>
+              {pendingDoctors.length + pendingStaff.length} Awaiting Review
             </Badge>
           }
         >
+          {/* Sub-filter Tabs */}
+          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', borderBottom: '1px solid var(--secondary-200)', paddingBottom: '0.75rem' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${reviewTab === 'ALL' ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ fontSize: '0.75rem', padding: '0.25rem 0.625rem' }}
+              onClick={() => setReviewTab('ALL')}
+            >
+              All ({pendingDoctors.length + pendingStaff.length})
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${reviewTab === 'DOCTOR' ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ fontSize: '0.75rem', padding: '0.25rem 0.625rem' }}
+              onClick={() => setReviewTab('DOCTOR')}
+            >
+              Doctors ({pendingDoctors.length})
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${reviewTab === 'STAFF' ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ fontSize: '0.75rem', padding: '0.25rem 0.625rem' }}
+              onClick={() => setReviewTab('STAFF')}
+            >
+              Lab & Pharmacy ({pendingStaff.length})
+            </button>
+          </div>
+
           {loading ? (
             <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--secondary-500)' }}>
               Loading pending verification applications...
             </div>
-          ) : pendingDoctors.length === 0 ? (
+          ) : (pendingDoctors.length + pendingStaff.length) === 0 ? (
             <div
               style={{
                 padding: '2.5rem 1rem',
@@ -302,54 +349,112 @@ export function AdminDashboardPage() {
               <CheckCircle size={32} color="var(--primary-600)" style={{ marginBottom: '0.5rem' }} />
               <div style={{ fontWeight: 700, fontSize: '0.9375rem' }}>No Pending Applications</div>
               <p style={{ color: 'var(--secondary-500)', fontSize: '0.8125rem' }}>
-                All physician credential submissions have been moderated.
+                All physician, laboratory, and pharmacy registration requests have been reviewed.
               </p>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
-              {pendingDoctors.map((doc) => (
-                <div
-                  key={doc.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '0.875rem 1rem',
-                    border: '1px solid var(--secondary-200)',
-                    borderRadius: 'var(--radius-md)',
-                    background: '#ffffff',
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
-                      <span style={{ fontWeight: 700, fontSize: '0.9375rem' }}>
-                        {doc.user?.full_name || `Doctor ID #${doc.id}`}
-                      </span>
-                      <Badge variant="amber">Pending</Badge>
+              {/* Pending Doctors List */}
+              {(reviewTab === 'ALL' || reviewTab === 'DOCTOR') &&
+                pendingDoctors.map((doc) => (
+                  <div
+                    key={`doc-${doc.id}`}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '0.875rem 1rem',
+                      border: '1px solid var(--secondary-200)',
+                      borderRadius: 'var(--radius-md)',
+                      background: '#ffffff',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                        <span style={{ fontWeight: 700, fontSize: '0.9375rem' }}>
+                          {doc.user?.full_name || `Doctor ID #${doc.id}`}
+                        </span>
+                        <Badge variant="blue">Doctor</Badge>
+                        <Badge variant="amber">Pending</Badge>
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)' }}>
+                        Specialization: <strong>{doc.specialization}</strong> • License: <strong>{doc.license_number}</strong>
+                      </div>
+                      <div style={{ fontSize: '0.6875rem', color: 'var(--secondary-400)', marginTop: '2px' }}>
+                        {doc.user?.email}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)' }}>
-                      Specialization: <strong>{doc.specialization}</strong> • License: <strong>{doc.license_number}</strong>
-                    </div>
-                  </div>
 
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <Button
-                      variant="primary"
-                      style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
-                      onClick={() => handleReview(doc.id, 'APPROVED')}
-                    >
-                      <CheckCircle size={14} /> Approve
-                    </Button>
-                    <Button
-                      variant="danger"
-                      style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
-                      onClick={() => handleReview(doc.id, 'REJECTED')}
-                    >
-                      <XCircle size={14} /> Reject
-                    </Button>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <Button
+                        variant="primary"
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                        onClick={() => handleReview(doc.id, 'APPROVED')}
+                      >
+                        <CheckCircle size={14} /> Approve
+                      </Button>
+                      <Button
+                        variant="danger"
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                        onClick={() => handleReview(doc.id, 'REJECTED')}
+                      >
+                        <XCircle size={14} /> Reject
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+
+              {/* Pending Staff List (Lab Tech & Pharmacy) */}
+              {(reviewTab === 'ALL' || reviewTab === 'STAFF') &&
+                pendingStaff.map((staff) => (
+                  <div
+                    key={`staff-${staff.id}`}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '0.875rem 1rem',
+                      border: '1px solid var(--secondary-200)',
+                      borderRadius: 'var(--radius-md)',
+                      background: '#ffffff',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                        <span style={{ fontWeight: 700, fontSize: '0.9375rem' }}>
+                          {staff.full_name}
+                        </span>
+                        <Badge variant={staff.role === 'LAB_TECHNICIAN' ? 'cyan' : 'emerald'}>
+                          {staff.role === 'LAB_TECHNICIAN' ? 'Lab Technician' : 'Pharmacy Staff'}
+                        </Badge>
+                        <Badge variant="amber">Pending Approval</Badge>
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)' }}>
+                        Email: <strong>{staff.email}</strong> {staff.phone_number ? `• Phone: ${staff.phone_number}` : ''}
+                      </div>
+                      <div style={{ fontSize: '0.6875rem', color: 'var(--secondary-400)', marginTop: '2px' }}>
+                        Applied on {new Date(staff.created_at).toLocaleDateString()}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <Button
+                        variant="primary"
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                        onClick={() => handleReviewStaff(staff.id, 'APPROVED')}
+                      >
+                        <CheckCircle size={14} /> Approve
+                      </Button>
+                      <Button
+                        variant="danger"
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                        onClick={() => handleReviewStaff(staff.id, 'REJECTED')}
+                      >
+                        <XCircle size={14} /> Reject
+                      </Button>
+                    </div>
+                  </div>
+                ))}
             </div>
           )}
         </Card>

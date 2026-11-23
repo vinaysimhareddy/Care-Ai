@@ -1,11 +1,11 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Activity } from 'lucide-react';
+import { Activity, Clock } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
 import { USER_ROLES } from '../../utils/constants';
 
 export function ProtectedRoute({ children, allowedRoles = [] }) {
-  const { user, isAuthenticated, loading } = useAuth();
+  const { user, isAuthenticated, loading, logout } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -65,6 +65,69 @@ export function ProtectedRoute({ children, allowedRoles = [] }) {
       return <Navigate to="/patient/dashboard" replace />;
     }
     return <Navigate to="/login" replace />;
+  }
+
+  if (
+    user &&
+    user.role !== USER_ROLES.PATIENT &&
+    user.role !== USER_ROLES.ADMIN &&
+    (user.requires_approval || user.is_verified === false)
+  ) {
+    const roleName =
+      user.role === USER_ROLES.DOCTOR
+        ? 'Doctor'
+        : user.role === USER_ROLES.LAB_TECHNICIAN
+        ? 'Lab Technician'
+        : 'Pharmacy Staff';
+
+    return (
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          minHeight: '100vh',
+          background: 'var(--bg-main)',
+          padding: '1.5rem',
+        }}
+      >
+        <div
+          className="card glass-panel"
+          style={{ maxWidth: '480px', width: '100%', padding: '2.5rem 2rem', textAlign: 'center' }}
+        >
+          <div
+            style={{
+              background: '#fef3c7',
+              color: '#d97706',
+              width: '64px',
+              height: '64px',
+              borderRadius: '16px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: '1rem',
+            }}
+          >
+            <Clock size={32} />
+          </div>
+          <h2 style={{ fontSize: '1.375rem', fontWeight: 800, marginBottom: '0.5rem', color: 'var(--secondary-900)' }}>
+            Account Pending Approval
+          </h2>
+          <p style={{ fontSize: '0.875rem', color: 'var(--secondary-600)', lineHeight: 1.6, marginBottom: '1.5rem' }}>
+            Your <strong>{roleName}</strong> account has been created and is currently awaiting administrator verification. For healthcare safety and regulatory compliance, clinical and operational access is restricted until an administrator approves your account request.
+          </p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ width: '100%' }}
+            onClick={logout}
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return children;

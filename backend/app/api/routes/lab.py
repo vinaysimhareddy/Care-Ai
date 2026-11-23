@@ -1,6 +1,8 @@
 """FastAPI API routes for Laboratory Management and Diagnostic Workflows."""
+import json
+import logging
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, Path, Body, status, HTTPException
+from fastapi import APIRouter, Depends, Query, Path, Body, status, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -12,7 +14,14 @@ from app.models.lab import (
     LabOrderPriority,
     SampleCondition,
     ResultFlag,
+    LabAuditEvent,
 )
+from app.models.medical_document import MedicalDocument, DocumentType
+from app.models.document_analysis import MedicalDocumentAnalysis, AnalysisStatus
+from app.models.notification import NotificationType, NotificationPriority
+from app.services.medical_document_service import medical_document_service
+from app.services.document_analysis_service import document_analysis_service
+from app.services.notification_service import notification_service
 from app.dependencies.auth import (
     get_current_active_user,
     require_role,
@@ -36,9 +45,11 @@ from app.schemas.lab import (
     LabAdminStats,
     PatientReleasedLabReportRead,
     PatientReleasedItemRead,
+    LabDocumentAttachmentRead,
 )
 from app.services.lab_service import lab_service
 
+logger = logging.getLogger("healthcare.lab.api")
 router = APIRouter(prefix="/lab", tags=["Lab Management & Diagnostics"])
 
 
@@ -66,8 +77,88 @@ def _serialize_order_summary(order: LabOrder) -> LabOrderSummary:
     )
 
 
-def _serialize_order_detail(order: LabOrder) -> LabOrderRead:
-    """Format LabOrder instance to full LabOrderRead."""
+def _get_order_attachments(order: LabOrder, db: Session) -> list:
+    """Find all MedicalDocument attachments and their AI scans for a lab order."""
+    doc_ids = set()
+    # Check audit events for document_id
+    for a in order.audit_events:
+        if a.action == "DOCUMENT_ATTACHED" and a.details:
+            details_dict = a.details if isinstance(a.details, dict) else {}
+            if isinstance(a.details, str):
+                try:
+                    details_dict = json.loads(a.details)
+                except Exception:
+                    pass
+            doc_id = details_dict.get("document_id")
+            if doc_id:
+                try:
+                    doc_ids.add(int(doc_id))
+                except Exception:
+                    pass
+
+    # Also search by description tag [Lab Order #<id>]
+    tagged_docs = (
+        db.query(MedicalDocument)
+        .filter(
+            MedicalDocument.patient_id == order.patient_id,
+            MedicalDocument.description.like(f"%[Lab Order #{order.id}]%"),
+        )
+        .all()
+    )
+    for td in tagged_docs:
+        doc_ids.add(td.id)
+
+    if not doc_ids:
+        return []
+
+    docs = (
+        db.query(MedicalDocument)
+        .filter(MedicalDocument.id.in_(doc_ids))
+        .order_by(MedicalDocument.created_at.desc())
+        .all()
+    )
+
+    attachments = []
+    for doc in docs:
+        analysis = (
+            db.query(MedicalDocumentAnalysis)
+            .filter(
+                MedicalDocumentAnalysis.document_id == doc.id,
+                MedicalDocumentAnalysis.analysis_status == AnalysisStatus.COMPLETED,
+            )
+            .order_by(MedicalDocumentAnalysis.created_at.desc())
+            .first()
+        )
+        analysis_data = None
+        if analysis:
+            analysis_data = {
+                "id": analysis.id,
+                "summary": analysis.summary,
+                "key_findings": analysis.key_findings,
+                "detected_test_values": analysis.detected_test_values,
+                "potential_concerns": analysis.potential_concerns,
+                "patient_friendly_explanation": analysis.patient_friendly_explanation,
+                "recommended_next_step": analysis.recommended_next_step,
+                "status": analysis.analysis_status.value if hasattr(analysis.analysis_status, "value") else str(analysis.analysis_status),
+                "created_at": analysis.created_at,
+            }
+
+        attachments.append({
+            "id": doc.id,
+            "title": doc.title,
+            "document_type": doc.document_type.value if hasattr(doc.document_type, "value") else str(doc.document_type),
+            "file_name": doc.file_name,
+            "file_size": doc.file_size,
+            "mime_type": doc.mime_type,
+            "created_at": doc.created_at,
+            "download_url": f"/api/v1/medical-documents/{doc.id}/download",
+            "analysis": analysis_data,
+        })
+    return attachments
+
+
+def _serialize_order_detail(order: LabOrder, db: Optional[Session] = None) -> LabOrderRead:
+    """Format LabOrder instance to full LabOrderRead with attachments and AI scans."""
     patient_name = order.patient.user.full_name if order.patient and order.patient.user else f"Patient #{order.patient_id}"
     doctor_name = order.doctor.user.full_name if order.doctor and order.doctor.user else f"Dr. #{order.doctor_id}"
 
@@ -133,6 +224,8 @@ def _serialize_order_detail(order: LabOrder) -> LabOrderRead:
             "created_at": a.created_at,
         })
 
+    attachments = _get_order_attachments(order, db) if db else []
+
     return LabOrderRead(
         id=order.id,
         patient_id=order.patient_id,
@@ -147,6 +240,7 @@ def _serialize_order_detail(order: LabOrder) -> LabOrderRead:
         items=items_read,
         samples=samples_read,
         audit_events=audits_read,
+        attachments=attachments,
     )
 
 
@@ -231,7 +325,7 @@ def create_lab_order(
     Requires doctor approval and active clinical relationship.
     """
     order = lab_service.create_lab_order(db=db, doctor_user=doctor_user, order_in=order_in)
-    return _serialize_order_detail(order)
+    return _serialize_order_detail(order, db=db)
 
 
 @router.get("/orders/my-doctor-orders", response_model=List[LabOrderSummary])
@@ -254,7 +348,7 @@ def get_lab_order(
 ):
     """View full lab order details with RBAC authorization validation."""
     order = lab_service.get_order_by_id(db=db, order_id=order_id, current_user=current_user)
-    return _serialize_order_detail(order)
+    return _serialize_order_detail(order, db=db)
 
 
 @router.post("/orders/{order_id}/cancel", response_model=LabOrderRead)
@@ -268,7 +362,7 @@ def cancel_lab_order(
     if current_user.role not in [UserRole.DOCTOR, UserRole.ADMIN]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized to cancel lab orders.")
     order = lab_service.cancel_lab_order(db=db, order_id=order_id, user=current_user, reason=reason)
-    return _serialize_order_detail(order)
+    return _serialize_order_detail(order, db=db)
 
 
 # ---------------------------------------------------------------------------
@@ -351,7 +445,7 @@ def start_lab_processing(
 ):
     """Commence analytical laboratory processing (Lab Technician only)."""
     order = lab_service.start_processing(db=db, order_id=order_id, tech_user=tech_user)
-    return _serialize_order_detail(order)
+    return _serialize_order_detail(order, db=db)
 
 
 @router.post("/orders/{order_id}/enter-results", response_model=LabOrderRead)
@@ -365,7 +459,7 @@ def enter_lab_results(
     Enter analytical test results with automatic critical value evaluation (Lab Technician only).
     """
     order = lab_service.enter_results(db=db, order_id=order_id, tech_user=tech_user, batch_in=batch_in)
-    return _serialize_order_detail(order)
+    return _serialize_order_detail(order, db=db)
 
 
 @router.post("/orders/{order_id}/verify", response_model=LabOrderRead)
@@ -378,7 +472,7 @@ def verify_lab_results(
     """Verify diagnostic results (Lab Technician only)."""
     notes = req.verification_notes if req else None
     order = lab_service.verify_results(db=db, order_id=order_id, tech_user=tech_user, verification_notes=notes)
-    return _serialize_order_detail(order)
+    return _serialize_order_detail(order, db=db)
 
 
 @router.post("/orders/{order_id}/release", response_model=LabOrderRead)
@@ -391,11 +485,108 @@ def release_lab_results(
     Release verified diagnostic report for patient and ordering doctor access (Lab Technician only).
     """
     order = lab_service.release_results(db=db, order_id=order_id, tech_user=tech_user)
-    return _serialize_order_detail(order)
+    return _serialize_order_detail(order, db=db)
 
 
 # ---------------------------------------------------------------------------
-# 4. PATIENT RELEASED REPORTS
+# 4. ATTACHMENTS (LAB REPORTS & X-RAYS) WITH REAL-TIME AI SCANNING
+# ---------------------------------------------------------------------------
+@router.post("/orders/{order_id}/upload-attachment", response_model=LabOrderRead)
+async def upload_lab_order_attachment(
+    order_id: int = Path(..., ge=1),
+    file: UploadFile = File(..., description="Report or X-Ray image/PDF file"),
+    title: str = Form(..., description="Document title/label"),
+    document_type: DocumentType = Form(DocumentType.LAB_REPORT, description="LAB_REPORT or IMAGING"),
+    description: Optional[str] = Form(None, description="Optional diagnostic notes"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """
+    Upload a diagnostic report or X-Ray / imaging scan for a lab order (Lab Technician, Doctor, or Admin).
+    Instantly runs AI analysis to identify key findings, problems, and abnormal values.
+    """
+    if current_user.role not in [UserRole.LAB_TECHNICIAN, UserRole.DOCTOR, UserRole.ADMIN]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Lab Technicians, Doctors, or Admins can upload diagnostic reports/imaging.",
+        )
+
+    order = lab_service.get_order_by_id(db=db, order_id=order_id, current_user=current_user)
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
+
+    clean_title = title.strip() or f"Lab Attachment - Order #{order.id}"
+    tagged_desc = f"[Lab Order #{order.id}] {description or ''}".strip()
+
+    # Upload document for the patient
+    doc = medical_document_service.upload_document_for_patient(
+        db=db,
+        patient_id=order.patient_id,
+        uploaded_by_user=current_user,
+        file_content=file_bytes,
+        original_filename=file.filename or "attachment",
+        title=clean_title,
+        document_type=document_type,
+        description=tagged_desc,
+        declared_mime_type=file.content_type,
+    )
+
+    # Log audit event
+    audit_event = LabAuditEvent(
+        lab_order_id=order.id,
+        action="DOCUMENT_ATTACHED",
+        performed_by_user_id=current_user.id,
+        details={
+            "document_id": doc.id,
+            "title": doc.title,
+            "document_type": doc.document_type.value,
+            "file_name": doc.file_name,
+            "message": f"Attached {doc.document_type.value}: '{doc.title}'",
+        },
+    )
+    db.add(audit_event)
+    db.commit()
+
+    # Trigger automated AI document analysis so problems and findings are immediately extracted
+    try:
+        document_analysis_service.analyze_document(
+            db=db,
+            document_id=doc.id,
+            current_user=current_user,
+        )
+    except Exception as exc:
+        logger.warning(f"Automatic AI analysis on upload failed: {exc}")
+
+    # Notify ordering doctor if uploaded by technician
+    if current_user.role == UserRole.LAB_TECHNICIAN and order.doctor and order.doctor.user_id:
+        notification_service.create_notification(
+            db=db,
+            user_id=order.doctor.user_id,
+            title=f"New {doc.document_type.value.replace('_', ' ').title()} Uploaded",
+            message=f"Lab Technician {current_user.full_name} uploaded '{clean_title}' for Order #{order.id}. AI analysis is ready for review.",
+            notification_type=NotificationType.SYSTEM,
+            priority=NotificationPriority.NORMAL,
+            metadata_json={"order_id": order.id, "document_id": doc.id},
+        )
+
+    db.refresh(order)
+    return _serialize_order_detail(order, db=db)
+
+
+@router.get("/orders/{order_id}/attachments", response_model=List[LabDocumentAttachmentRead])
+def get_lab_order_attachments(
+    order_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Retrieve all diagnostic attachments and their AI scan results for a lab order."""
+    order = lab_service.get_order_by_id(db=db, order_id=order_id, current_user=current_user)
+    return _get_order_attachments(order, db=db)
+
+
+# ---------------------------------------------------------------------------
+# 5. PATIENT RELEASED REPORTS
 # ---------------------------------------------------------------------------
 @router.get("/patient/my-reports", response_model=List[PatientReleasedLabReportRead])
 def get_patient_lab_reports(
@@ -435,6 +626,8 @@ def get_patient_lab_reports(
                     )
                 )
 
+        attachments = _get_order_attachments(order, db=db)
+
         reports.append(
             PatientReleasedLabReportRead(
                 id=order.id,
@@ -446,6 +639,7 @@ def get_patient_lab_reports(
                 released_at=order.updated_at,
                 verified_by_name=verified_name,
                 results=results,
+                attachments=attachments,
             )
         )
 
@@ -485,6 +679,8 @@ def get_patient_lab_report_detail(
                 )
             )
 
+    attachments = _get_order_attachments(order, db=db)
+
     return PatientReleasedLabReportRead(
         id=order.id,
         doctor_name=doctor_name,
@@ -495,4 +691,5 @@ def get_patient_lab_report_detail(
         released_at=order.updated_at,
         verified_by_name=verified_name,
         results=results,
+        attachments=attachments,
     )

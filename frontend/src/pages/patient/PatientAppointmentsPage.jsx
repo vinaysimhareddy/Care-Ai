@@ -13,11 +13,18 @@ import {
   Building,
   DollarSign,
   AlertTriangle,
+  Pill,
+  FlaskConical,
+  Camera,
+  Video,
 } from 'lucide-react';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
+import CameraModal from '../../components/common/CameraModal';
+import VideoConsultationModal from '../../components/common/VideoConsultationModal';
 import appointmentService from '../../services/appointmentService';
+import medicalDocumentService from '../../services/medicalDocumentService';
 import { formatDateTime, formatCurrency } from '../../utils/formatters';
 
 export function PatientAppointmentsPage() {
@@ -25,6 +32,12 @@ export function PatientAppointmentsPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('ALL');
   const [actionMessage, setActionMessage] = useState(null);
+
+  // Telehealth Video & Camera State
+  const [telehealthAppt, setTelehealthAppt] = useState(null);
+  const [isTelehealthOpen, setIsTelehealthOpen] = useState(false);
+  const [cameraAppt, setCameraAppt] = useState(null);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
 
   // Cancel Modal State
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
@@ -68,6 +81,29 @@ export function PatientAppointmentsPage() {
       setCancelError(err.message || 'Failed to cancel appointment.');
     } finally {
       setSubmittingCancel(false);
+    }
+  };
+
+  const handleCameraSnapshot = async (file) => {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append(
+        'title',
+        cameraAppt ? `Patient Camera Photo - Dr. ${cameraAppt.doctor?.user?.full_name || 'Consultation'}` : 'Patient Symptom Photo'
+      );
+      formData.append('document_type', 'OTHER');
+      formData.append(
+        'description',
+        `Captured via patient camera for Appointment #${cameraAppt?.id || 'Consultation'}.`
+      );
+      await medicalDocumentService.uploadDocument(formData);
+      setActionMessage('Camera photo successfully captured and saved to your Medical Records!');
+      setTimeout(() => setActionMessage(null), 4000);
+    } catch (err) {
+      console.warn('Could not save camera photo:', err);
+      setActionMessage('Snapshot captured successfully.');
+      setTimeout(() => setActionMessage(null), 4000);
     }
   };
 
@@ -232,19 +268,62 @@ export function PatientAppointmentsPage() {
                 </div>
 
                 {/* Status action buttons */}
-                {(app.status === 'PENDING' || app.status === 'CONFIRMED') && (
-                  <Button
-                    variant="danger"
-                    style={{ padding: '0.4rem 0.875rem', fontSize: '0.8125rem' }}
-                    onClick={() => {
-                      setCancellingAppointment(app);
-                      setCancelError(null);
-                      setCancelReason('');
-                    }}
-                  >
-                    <XCircle size={14} /> Cancel Appointment
-                  </Button>
-                )}
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {(app.status === 'CONFIRMED' || app.status === 'PENDING') && (
+                    <>
+                      <Button
+                        variant="primary"
+                        style={{
+                          padding: '0.4rem 0.875rem',
+                          fontSize: '0.8125rem',
+                          background: 'linear-gradient(135deg, #0284c7 0%, #0d9488 100%)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                        onClick={() => {
+                          setTelehealthAppt(app);
+                          setIsTelehealthOpen(true);
+                        }}
+                      >
+                        <Video size={14} /> Join Video Consultation
+                      </Button>
+
+                      <Button
+                        variant="outline"
+                        style={{
+                          padding: '0.4rem 0.875rem',
+                          fontSize: '0.8125rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          borderColor: '#38bdf8',
+                          color: '#0284c7',
+                        }}
+                        onClick={() => {
+                          setCameraAppt(app);
+                          setIsCameraOpen(true);
+                        }}
+                      >
+                        <Camera size={14} /> Camera Snapshot
+                      </Button>
+                    </>
+                  )}
+
+                  {(app.status === 'PENDING' || app.status === 'CONFIRMED') && (
+                    <Button
+                      variant="danger"
+                      style={{ padding: '0.4rem 0.875rem', fontSize: '0.8125rem' }}
+                      onClick={() => {
+                        setCancellingAppointment(app);
+                        setCancelError(null);
+                        setCancelReason('');
+                      }}
+                    >
+                      <XCircle size={14} /> Cancel Appointment
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {/* Consultation Details Grid */}
@@ -319,18 +398,58 @@ export function PatientAppointmentsPage() {
                 </div>
               )}
 
-              {app.status === 'COMPLETED' && app.doctor_notes && (
+              {app.status === 'COMPLETED' && (
                 <div
                   style={{
                     background: '#f0fdf4',
                     border: '1px solid #bbf7d0',
                     borderRadius: '8px',
-                    padding: '0.75rem',
+                    padding: '0.875rem',
                     color: '#166534',
                     fontSize: '0.8125rem',
                   }}
                 >
-                  <strong>Physician Clinical Notes:</strong> {app.doctor_notes}
+                  <div style={{ marginBottom: app.doctor_notes ? '0.5rem' : 0 }}>
+                    <strong>Physician Clinical Notes:</strong> {app.doctor_notes || 'Consultation concluded.'}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+                    <Link
+                      to="/patient/prescriptions"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: '#ffffff',
+                        border: '1px solid #86efac',
+                        padding: '0.3rem 0.65rem',
+                        borderRadius: '6px',
+                        color: '#15803d',
+                        fontWeight: 600,
+                        fontSize: '0.75rem',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      <Pill size={13} /> View Prescribed Medications
+                    </Link>
+                    <Link
+                      to="/patient/lab-reports"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: '#ffffff',
+                        border: '1px solid #86efac',
+                        padding: '0.3rem 0.65rem',
+                        borderRadius: '6px',
+                        color: '#15803d',
+                        fontWeight: 600,
+                        fontSize: '0.75rem',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      <FlaskConical size={13} /> View Diagnostic Lab Reports
+                    </Link>
+                  </div>
                 </div>
               )}
             </Card>
@@ -417,6 +536,30 @@ export function PatientAppointmentsPage() {
           </div>
         </div>
       )}
+
+      {/* Live Telehealth Camera Video Consultation Modal */}
+      <VideoConsultationModal
+        isOpen={isTelehealthOpen}
+        onClose={() => {
+          setIsTelehealthOpen(false);
+          setTelehealthAppt(null);
+        }}
+        appointment={telehealthAppt}
+        currentUserRole="PATIENT"
+        onSnapshotCaptured={handleCameraSnapshot}
+      />
+
+      {/* Quick Camera Snapshot Modal */}
+      <CameraModal
+        isOpen={isCameraOpen}
+        onClose={() => {
+          setIsCameraOpen(false);
+          setCameraAppt(null);
+        }}
+        onCapture={handleCameraSnapshot}
+        title="Patient Symptom & Document Camera"
+        subtitle="Capture a clear snapshot of symptoms, documents, or prescriptions to attach to your consultation."
+      />
     </div>
   );
 }

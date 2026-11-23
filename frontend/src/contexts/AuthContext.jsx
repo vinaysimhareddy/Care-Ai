@@ -113,18 +113,26 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async (userData) => {
     const authData = await authService.register(userData);
+    const requiresApproval = Boolean(
+      authData.requires_approval ||
+      (userData.role && userData.role !== USER_ROLES.PATIENT)
+    );
+
     const userPayload = {
       id: authData.user_id,
       email: authData.email,
       full_name: authData.full_name,
       role: authData.role,
+      requires_approval: requiresApproval,
     };
 
-    localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, authData.access_token);
-    localStorage.setItem(STORAGE_KEYS.USER_DATA, JSON.stringify(userPayload));
+    if (!requiresApproval) {
+      localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, authData.access_token);
+      localStorage.setItem(STORAGE_KEYS.USER_DATA, JSON.stringify(userPayload));
+      setToken(authData.access_token);
+      setUser(userPayload);
+    }
 
-    setToken(authData.access_token);
-    setUser(userPayload);
     return userPayload;
   }, []);
 

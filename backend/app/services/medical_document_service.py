@@ -91,6 +91,72 @@ class MedicalDocumentService:
         return doc
 
     @staticmethod
+    def upload_document_for_patient(
+        db: Session,
+        patient_id: int,
+        uploaded_by_user: User,
+        file_content: bytes,
+        original_filename: str,
+        title: str,
+        document_type: DocumentType = DocumentType.LAB_REPORT,
+        description: Optional[str] = None,
+        declared_mime_type: Optional[str] = None,
+    ) -> MedicalDocument:
+        """Upload and persist a medical document or X-ray for a patient by healthcare staff (Lab Tech or Doctor)."""
+        patient_profile = (
+            db.query(PatientProfile)
+            .filter(PatientProfile.id == patient_id)
+            .first()
+        )
+        if not patient_profile:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Patient profile #{patient_id} not found.",
+            )
+
+        clean_title = (title or "").strip()
+        if not clean_title:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Document title cannot be blank.",
+            )
+
+        storage_key, sanitized_filename, file_size, mime_type = storage_service.save_file(
+            file_content=file_content,
+            original_filename=original_filename,
+            declared_mime_type=declared_mime_type,
+        )
+
+        doc = MedicalDocument(
+            patient_id=patient_profile.id,
+            uploaded_by_user_id=uploaded_by_user.id,
+            title=clean_title,
+            document_type=document_type,
+            description=description,
+            file_name=sanitized_filename,
+            storage_key=storage_key,
+            file_size=file_size,
+            mime_type=mime_type,
+        )
+        db.add(doc)
+        db.commit()
+        db.refresh(doc)
+
+        # Notify patient of the new lab report / imaging uploaded by lab technician or doctor
+        if patient_profile.user_id:
+            notification_service.create_notification(
+                db=db,
+                user_id=patient_profile.user_id,
+                title="Diagnostic Report / X-Ray Uploaded",
+                message=f"A new diagnostic report/image '{clean_title}' was uploaded to your medical profile by {uploaded_by_user.full_name}.",
+                notification_type=NotificationType.SYSTEM,
+                priority=NotificationPriority.NORMAL,
+                metadata_json={"document_id": doc.id, "document_type": doc.document_type.value},
+            )
+
+        return doc
+
+    @staticmethod
     def get_patient_documents(
         db: Session,
         patient_user: User,
@@ -202,15 +268,23 @@ class MedicalDocumentService:
         document_id: int,
         current_user: User,
     ) -> MedicalDocument:
-        """Retrieve metadata checking patient ownership or doctor clinical authorization."""
+        """Retrieve metadata checking patient ownership or doctor/technician clinical authorization."""
         if current_user.role == UserRole.PATIENT:
             return MedicalDocumentService.get_document_for_patient(db, document_id, current_user)
         elif current_user.role == UserRole.DOCTOR:
             return MedicalDocumentService.get_document_for_doctor(db, document_id, current_user)
+        elif current_user.role in [UserRole.LAB_TECHNICIAN, UserRole.ADMIN]:
+            doc = db.query(MedicalDocument).filter(MedicalDocument.id == document_id).first()
+            if not doc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Medical document #{document_id} not found.",
+                )
+            return doc
         else:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Admins and unauthorized roles cannot access sensitive patient medical records.",
+                detail="Unauthorized role cannot access sensitive patient medical records.",
             )
 
     @staticmethod

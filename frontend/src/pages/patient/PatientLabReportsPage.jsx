@@ -10,6 +10,10 @@ import {
   X,
   Stethoscope,
   ChevronRight,
+  Sparkles,
+  Camera,
+  Download,
+  AlertCircle,
 } from 'lucide-react';
 import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
@@ -272,6 +276,123 @@ export function PatientLabReportsPage() {
                   </tbody>
                 </table>
               </div>
+
+              {/* Attached Diagnostic Reports & X-Ray Scans */}
+              {selectedReport.attachments && selectedReport.attachments.length > 0 && (
+                <div style={{ marginTop: '0.5rem', paddingTop: '1.25rem', borderTop: '2px solid var(--secondary-200)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.875rem' }}>
+                    <h4 style={{ fontSize: '1rem', fontWeight: 800, margin: 0, color: 'var(--secondary-900)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Sparkles size={18} color="#6366f1" /> Diagnostic Reports & X-Ray Scans ({selectedReport.attachments.length})
+                    </h4>
+                    <Badge variant="teal">Scanned with AI</Badge>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    {selectedReport.attachments.map((att) => (
+                      <div key={att.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1.25rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            <div
+                              style={{
+                                width: '38px',
+                                height: '38px',
+                                borderRadius: '8px',
+                                background: att.document_type === 'IMAGING' ? '#ede9fe' : '#e0f2fe',
+                                color: att.document_type === 'IMAGING' ? '#7c3aed' : '#0284c7',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              {att.document_type === 'IMAGING' ? <Camera size={18} /> : <FileText size={18} />}
+                            </div>
+                            <div>
+                              <div style={{ fontWeight: 800, fontSize: '0.9375rem', color: 'var(--secondary-900)' }}>
+                                {att.title}
+                              </div>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)' }}>
+                                {att.file_name} • {Math.round((att.file_size || 0) / 1024)} KB
+                              </div>
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            <Badge variant={att.document_type === 'IMAGING' ? 'purple' : 'blue'}>
+                              {att.document_type === 'IMAGING' ? 'X-Ray / Scan' : 'Lab Sheet'}
+                            </Badge>
+                            <a
+                              href={att.download_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-outline"
+                              style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px', textDecoration: 'none' }}
+                            >
+                              <Download size={13} /> View / Download
+                            </a>
+                          </div>
+                        </div>
+
+                        {/* AI Scan Analysis: What the Problems Are */}
+                        {att.analysis ? (
+                          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '1rem', marginTop: '0.5rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#4338ca', fontWeight: 800, fontSize: '0.8125rem', marginBottom: '0.5rem' }}>
+                              <Sparkles size={15} /> AI Scan Insights & Problem Breakdown:
+                            </div>
+
+                            <p style={{ fontSize: '0.8125rem', color: 'var(--secondary-800)', margin: '0 0 0.75rem 0', lineHeight: 1.5 }}>
+                              {att.analysis.summary}
+                            </p>
+
+                            {/* WHAT THE PROBLEMS ARE */}
+                            {att.analysis.potential_concerns && att.analysis.potential_concerns.length > 0 && (
+                              <div
+                                style={{
+                                  background: '#fff1f2',
+                                  border: '1px solid #fecdd3',
+                                  borderRadius: '6px',
+                                  padding: '0.75rem',
+                                  marginBottom: '0.75rem',
+                                }}
+                              >
+                                <div style={{ color: '#be123c', fontWeight: 800, fontSize: '0.8125rem', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.375rem' }}>
+                                  <AlertCircle size={15} /> What the Problems Are (Detected Issues):
+                                </div>
+                                <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.8125rem', color: '#9f1239' }}>
+                                  {att.analysis.potential_concerns.map((problem, pIdx) => (
+                                    <li key={pIdx} style={{ marginBottom: '2px' }}>
+                                      {typeof problem === 'object' && problem !== null
+                                        ? problem.message || problem.concern || JSON.stringify(problem)
+                                        : String(problem)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {/* Patient Explanation */}
+                            {att.analysis.patient_friendly_explanation && (
+                              <div style={{ fontSize: '0.8125rem', color: '#047857', background: '#ecfdf5', padding: '0.5rem 0.75rem', borderRadius: '6px', marginBottom: '0.5rem' }}>
+                                <strong>What this means:</strong> {att.analysis.patient_friendly_explanation}
+                              </div>
+                            )}
+
+                            {/* Next Step */}
+                            {att.analysis.recommended_next_step && (
+                              <div style={{ fontSize: '0.75rem', color: 'var(--secondary-600)' }}>
+                                <strong>Recommended Next Steps:</strong> {att.analysis.recommended_next_step}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)', fontStyle: 'italic', padding: '0.5rem' }}>
+                            AI clinical scan processing for this document...
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Disclaimer */}
               <div style={{ background: 'var(--secondary-50)', border: '1px solid var(--secondary-200)', borderRadius: 'var(--radius-md)', padding: '0.875rem 1rem', fontSize: '0.75rem', color: 'var(--secondary-600)', display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>

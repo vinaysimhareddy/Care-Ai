@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.dependencies.auth import get_current_user
-from app.models.user import User
+from app.models.user import User, UserRole
+from app.models.doctor import DoctorApprovalStatus
 from app.schemas.user import UserCreate, UserLogin, UserRead
 from app.schemas.token import Token
 from app.services.auth_service import auth_service
@@ -51,6 +52,29 @@ def login(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="User account is deactivated",
         )
+    if user.role == UserRole.DOCTOR:
+        if user.doctor_profile and user.doctor_profile.approval_status == DoctorApprovalStatus.PENDING:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your doctor account is pending administrator approval. Please wait for an administrator to review and approve your request.",
+            )
+        elif user.doctor_profile and user.doctor_profile.approval_status == DoctorApprovalStatus.REJECTED:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your doctor application has been rejected by the administrator.",
+            )
+    elif user.role == UserRole.LAB_TECHNICIAN:
+        if not user.is_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your Laboratory Technician account is pending administrator approval. Please wait for an administrator to review and approve your request.",
+            )
+    elif user.role == UserRole.PHARMACY_STAFF:
+        if not user.is_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your Pharmacy Staff account is pending administrator approval. Please wait for an administrator to review and approve your request.",
+            )
     return auth_service.create_token_for_user(user)
 
 

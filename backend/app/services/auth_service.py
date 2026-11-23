@@ -39,11 +39,11 @@ class AuthService:
     @staticmethod
     def register_user(db: Session, user_in: UserCreate) -> User:
         """Register a new user and initialize role-specific profile stub."""
-        # Enforce secure role creation strategy: restrict public self-registration
-        if user_in.role in [UserRole.ADMIN, UserRole.LAB_TECHNICIAN, UserRole.PHARMACY_STAFF]:
+        # Enforce secure role creation strategy: restrict public self-registration of Admin accounts
+        if user_in.role == UserRole.ADMIN:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Public registration is restricted to PATIENT and DOCTOR roles only. Staff accounts must be provisioned by an administrator.",
+                detail="Public registration of administrator accounts is restricted. Administrators must be provisioned internally.",
             )
 
         try:
@@ -59,6 +59,8 @@ class AuthService:
                 detail="A user with this email address already exists.",
             )
 
+        is_verified_init = (user_in.role == UserRole.PATIENT)
+
         db_user = User(
             email=user_in.email.lower(),
             hashed_password=get_password_hash(user_in.password),
@@ -66,7 +68,7 @@ class AuthService:
             phone_number=user_in.phone_number,
             role=user_in.role,
             is_active=True,
-            is_verified=False,
+            is_verified=is_verified_init,
         )
         db.add(db_user)
         db.flush()  # Populate db_user.id
@@ -129,6 +131,15 @@ class AuthService:
             subject=str(user.id),
             role=user.role.value,
         )
+        approval_status = None
+        if user.role == UserRole.DOCTOR and user.doctor_profile:
+            approval_status = user.doctor_profile.approval_status.value
+        requires_approval = False
+        if user.role == UserRole.DOCTOR:
+            requires_approval = (approval_status != "APPROVED")
+        elif user.role in [UserRole.LAB_TECHNICIAN, UserRole.PHARMACY_STAFF]:
+            requires_approval = not user.is_verified
+
         return Token(
             access_token=access_token,
             token_type="bearer",
@@ -136,6 +147,9 @@ class AuthService:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            is_verified=user.is_verified,
+            requires_approval=requires_approval,
+            approval_status=approval_status,
         )
 
 

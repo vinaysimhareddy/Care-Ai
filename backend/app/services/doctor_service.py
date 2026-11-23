@@ -84,6 +84,13 @@ class DoctorService:
         """Admin review of doctor credentials (approve/reject)."""
         profile.approval_status = approval_data.approval_status
         profile.rejection_reason = approval_data.rejection_reason
+        if profile.user:
+            if profile.approval_status == DoctorApprovalStatus.APPROVED:
+                profile.user.is_verified = True
+                profile.user.is_active = True
+            elif profile.approval_status == DoctorApprovalStatus.REJECTED:
+                profile.user.is_verified = False
+
         db.commit()
         db.refresh(profile)
 

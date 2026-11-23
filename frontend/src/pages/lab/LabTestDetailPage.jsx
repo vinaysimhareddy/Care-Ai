@@ -16,10 +16,16 @@ import {
   AlertCircle,
   Sparkles,
   Check,
+  Camera,
+  UploadCloud,
+  Download,
+  Eye,
+  FileCheck,
 } from 'lucide-react';
 import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
+import CameraModal from '../../components/common/CameraModal';
 import useAuth from '../../hooks/useAuth';
 import labService from '../../services/labService';
 
@@ -36,6 +42,14 @@ export function LabTestDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [actionSuccess, setActionSuccess] = useState(null);
+
+  // Diagnostic Attachment & X-Ray State
+  const [attachmentFile, setAttachmentFile] = useState(null);
+  const [attachmentTitle, setAttachmentTitle] = useState('');
+  const [attachmentDocType, setAttachmentDocType] = useState('LAB_REPORT');
+  const [attachmentDescription, setAttachmentDescription] = useState('');
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
 
   // Specimen Collection State
   const [specimenType, setSpecimenType] = useState('Whole Blood (EDTA)');
@@ -172,6 +186,46 @@ export function LabTestDetailPage() {
     } finally {
       setActionLoading(false);
     }
+  };
+
+  const handleUploadAttachment = async (e) => {
+    e.preventDefault();
+    if (!attachmentFile) {
+      setActionError('Please select a file or snap a picture with the camera first.');
+      return;
+    }
+    try {
+      setUploadingAttachment(true);
+      setActionError(null);
+      const formData = new FormData();
+      formData.append('file', attachmentFile);
+      formData.append('title', attachmentTitle.trim() || `Diagnostic Scan - #${order.id}`);
+      formData.append('document_type', attachmentDocType);
+      if (attachmentDescription) {
+        formData.append('description', attachmentDescription.trim());
+      }
+      await labService.uploadAttachment(order.id, formData);
+      setActionSuccess('Diagnostic report / X-ray uploaded and scanned with AI successfully!');
+      setAttachmentFile(null);
+      setAttachmentTitle('');
+      setAttachmentDescription('');
+      await loadOrderDetail();
+    } catch (err) {
+      console.error('Failed to upload attachment:', err);
+      setActionError(err.message || 'Failed to upload diagnostic report / X-ray.');
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
+
+  const handleCameraCapture = (file) => {
+    setAttachmentFile(file);
+    if (!attachmentTitle) {
+      const typeLabel = attachmentDocType === 'IMAGING' ? 'X-Ray Scan' : 'Lab Report Sheet';
+      setAttachmentTitle(`Camera Scan - ${typeLabel} (${new Date().toLocaleDateString()})`);
+    }
+    setActionSuccess('Photo snapshot captured from camera. Ready to upload & scan.');
+    setTimeout(() => setActionSuccess(null), 3500);
   };
 
   const getPriorityBadge = (priority) => {
@@ -647,6 +701,331 @@ export function LabTestDetailPage() {
         </form>
       </Card>
 
+      {/* SECTION 3: DIAGNOSTIC REPORTS & X-RAYS (AI SCANNING) */}
+      <Card className="glass-panel" style={{ padding: '1.5rem', border: '1px solid #c7d2fe', background: '#faf5ff' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
+          <div>
+            <h3 style={{ fontSize: '1.125rem', fontWeight: 800, margin: 0, color: '#4338ca', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Sparkles size={20} color="#6366f1" /> Diagnostic Reports & X-Ray Scans (AI Scan Engine)
+            </h3>
+            <span style={{ fontSize: '0.8125rem', color: '#6b7280' }}>
+              Upload lab sheets, PDFs, or X-rays via camera or file picker. The AI scanner automatically analyzes key findings and clinical problems, updating both Doctor and Patient portals.
+            </span>
+          </div>
+
+          <Badge variant="purple" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <Sparkles size={12} /> Auto AI Clinical Extraction
+          </Badge>
+        </div>
+
+        {/* Upload Form Box */}
+        <form
+          onSubmit={handleUploadAttachment}
+          style={{
+            background: '#ffffff',
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid #e0e7ff',
+            padding: '1.25rem',
+            marginBottom: '1.5rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1rem',
+          }}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+            {/* Document Type */}
+            <div>
+              <label style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--secondary-700)', display: 'block', marginBottom: '0.25rem' }}>
+                Classification *
+              </label>
+              <select
+                value={attachmentDocType}
+                onChange={(e) => setAttachmentDocType(e.target.value)}
+                style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--secondary-200)', fontSize: '0.875rem' }}
+              >
+                <option value="LAB_REPORT">Diagnostic Lab Report (Blood, Urine, Culture, etc.)</option>
+                <option value="IMAGING">Imaging / X-Ray / CT / Ultrasound Scan</option>
+              </select>
+            </div>
+
+            {/* Document Title */}
+            <div>
+              <label style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--secondary-700)', display: 'block', marginBottom: '0.25rem' }}>
+                Document Title *
+              </label>
+              <input
+                type="text"
+                placeholder={attachmentDocType === 'IMAGING' ? 'e.g. Chest X-Ray PA View' : 'e.g. Complete Blood Count Sheet'}
+                value={attachmentTitle}
+                onChange={(e) => setAttachmentTitle(e.target.value)}
+                style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--secondary-200)', fontSize: '0.875rem' }}
+                required
+              />
+            </div>
+          </div>
+
+          {/* Description */}
+          <div>
+            <label style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--secondary-700)', display: 'block', marginBottom: '0.25rem' }}>
+              Technician Notes / Clinical Observations (Optional)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Radiologist notes or lab equipment batch info..."
+              value={attachmentDescription}
+              onChange={(e) => setAttachmentDescription(e.target.value)}
+              style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--secondary-200)', fontSize: '0.875rem' }}
+            />
+          </div>
+
+          {/* Source Selection Buttons */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', paddingTop: '0.5rem', borderTop: '1px solid #f1f5f9' }}>
+            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              {/* Camera Scanner Button */}
+              <button
+                type="button"
+                onClick={() => setCameraModalOpen(true)}
+                style={{
+                  padding: '0.5rem 1rem',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontWeight: 700,
+                  fontSize: '0.8125rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(99, 102, 241, 0.3)',
+                }}
+              >
+                <Camera size={16} /> Scan / Snap with Camera
+              </button>
+
+              {/* File input button */}
+              <label
+                style={{
+                  padding: '0.5rem 1rem',
+                  borderRadius: 'var(--radius-md)',
+                  background: '#f8fafc',
+                  border: '1px solid var(--secondary-300)',
+                  color: 'var(--secondary-700)',
+                  fontWeight: 600,
+                  fontSize: '0.8125rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <UploadCloud size={16} color="#64748b" />
+                {attachmentFile ? attachmentFile.name : 'Choose File (PDF, JPG, PNG)'}
+                <input
+                  type="file"
+                  accept=".pdf,image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      setAttachmentFile(f);
+                      if (!attachmentTitle) {
+                        const nameWithoutExt = f.name.replace(/\.[^/.]+$/, '');
+                        setAttachmentTitle(nameWithoutExt);
+                      }
+                    }
+                  }}
+                />
+              </label>
+
+              {attachmentFile && (
+                <span style={{ fontSize: '0.75rem', color: '#16a34a', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Check size={14} /> File Attached ({Math.round(attachmentFile.size / 1024)} KB)
+                </span>
+              )}
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={uploadingAttachment || !attachmentFile}
+              style={{
+                background: 'linear-gradient(135deg, #059669 0%, #0d9488 100%)',
+                borderColor: '#059669',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <Sparkles size={16} />
+              {uploadingAttachment ? 'Uploading & AI Scanning...' : 'Upload & Run AI Scan'}
+            </Button>
+          </div>
+        </form>
+
+        {/* Existing Attachments and AI Scan Results List */}
+        <div>
+          <h4 style={{ fontSize: '0.9375rem', fontWeight: 800, color: 'var(--secondary-800)', marginBottom: '0.75rem' }}>
+            Uploaded Diagnostic Attachments & Scans ({order.attachments?.length || 0})
+          </h4>
+
+          {(!order.attachments || order.attachments.length === 0) ? (
+            <div style={{ textAlign: 'center', padding: '1.75rem', background: '#ffffff', borderRadius: 'var(--radius-md)', border: '1px dashed #cbd5e1', color: 'var(--secondary-500)', fontSize: '0.875rem' }}>
+              No diagnostic sheets or X-rays uploaded yet for this requisition. Use the camera or file picker above to attach one.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {order.attachments.map((att) => (
+                <div
+                  key={att.id}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '1.25rem',
+                    boxShadow: '0 2px 4px rgba(0,0,0,0.03)',
+                  }}
+                >
+                  {/* Attachment Header */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.875rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      <div
+                        style={{
+                          width: '40px',
+                          height: '40px',
+                          borderRadius: '10px',
+                          background: att.document_type === 'IMAGING' ? '#ede9fe' : '#e0f2fe',
+                          color: att.document_type === 'IMAGING' ? '#7c3aed' : '#0284c7',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {att.document_type === 'IMAGING' ? <Camera size={20} /> : <FileText size={20} />}
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--secondary-900)' }}>
+                          {att.title}
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)' }}>
+                          {att.file_name} • {Math.round((att.file_size || 0) / 1024)} KB • Uploaded {att.created_at ? new Date(att.created_at).toLocaleString() : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                      <Badge variant={att.document_type === 'IMAGING' ? 'purple' : 'blue'}>
+                        {att.document_type === 'IMAGING' ? 'X-Ray / Imaging' : 'Lab Report'}
+                      </Badge>
+                      <a
+                        href={att.download_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-outline"
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px', textDecoration: 'none' }}
+                      >
+                        <Download size={13} /> View / Download
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* AI Scan Results Card */}
+                  {att.analysis ? (
+                    <div
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '8px',
+                        padding: '1rem',
+                        marginTop: '0.5rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.5rem', color: '#6366f1', fontWeight: 800, fontSize: '0.8125rem' }}>
+                        <Sparkles size={15} /> AI Diagnostic Scan & Problem Detection:
+                      </div>
+
+                      <p style={{ fontSize: '0.8125rem', color: 'var(--secondary-800)', margin: '0 0 0.75rem 0', lineHeight: 1.5 }}>
+                        <strong>Clinical Summary:</strong> {att.analysis.summary}
+                      </p>
+
+                      {/* What the problems are (Potential Concerns) */}
+                      {att.analysis.potential_concerns && att.analysis.potential_concerns.length > 0 && (
+                        <div
+                          style={{
+                            background: '#fff1f2',
+                            border: '1px solid #fecdd3',
+                            borderRadius: '6px',
+                            padding: '0.75rem',
+                            marginBottom: '0.75rem',
+                          }}
+                        >
+                          <div style={{ color: '#be123c', fontWeight: 800, fontSize: '0.8125rem', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.375rem' }}>
+                            <AlertCircle size={15} /> What the Problems Are (Potential Clinical Concerns):
+                          </div>
+                          <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.8125rem', color: '#9f1239' }}>
+                            {att.analysis.potential_concerns.map((problem, pIdx) => (
+                              <li key={pIdx} style={{ marginBottom: '2px' }}>
+                                {typeof problem === 'object' && problem !== null
+                                  ? problem.message || problem.concern || JSON.stringify(problem)
+                                  : String(problem)}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Key Findings */}
+                      {att.analysis.key_findings && att.analysis.key_findings.length > 0 && (
+                        <div style={{ marginBottom: '0.625rem' }}>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--secondary-600)', display: 'block', marginBottom: '4px' }}>
+                            Key Findings:
+                          </span>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            {att.analysis.key_findings.map((finding, fIdx) => (
+                              <span
+                                key={fIdx}
+                                style={{
+                                  background: '#e0e7ff',
+                                  color: '#3730a3',
+                                  padding: '2px 8px',
+                                  borderRadius: '12px',
+                                  fontSize: '0.75rem',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {finding}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Patient-Friendly Explanation */}
+                      {att.analysis.patient_friendly_explanation && (
+                        <div style={{ fontSize: '0.8125rem', color: '#047857', background: '#ecfdf5', padding: '0.5rem 0.75rem', borderRadius: '6px', marginTop: '0.5rem' }}>
+                          <strong>Patient Explanation:</strong> {att.analysis.patient_friendly_explanation}
+                        </div>
+                      )}
+
+                      {/* Recommended Next Step */}
+                      {att.analysis.recommended_next_step && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--secondary-600)', marginTop: '0.5rem' }}>
+                          <strong>Recommended Next Steps:</strong> {att.analysis.recommended_next_step}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)', fontStyle: 'italic', padding: '0.5rem' }}>
+                      AI clinical scan queued or processing for this document...
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
+
       {/* SECTION 3: VERIFICATION & RELEASE CONTROLS */}
       {(order.status === 'RESULTS_ENTERED' || order.status === 'VERIFIED') && (
         <Card className="glass-panel" style={{ padding: '1.5rem', border: '1px solid #99f6e4', background: '#f0fdfa' }}>
@@ -736,6 +1115,15 @@ export function LabTestDetailPage() {
           </div>
         </Card>
       )}
+
+      {/* Camera Modal for Scanning Paper Reports / X-Rays */}
+      <CameraModal
+        isOpen={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onCapture={handleCameraCapture}
+        title="Diagnostic Report & X-Ray Camera Scanner"
+        subtitle="Align the physical paper report or X-ray film in the viewfinder and capture a clear high-resolution snapshot."
+      />
     </div>
   );
 }

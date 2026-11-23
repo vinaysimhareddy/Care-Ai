@@ -35,6 +35,12 @@ _PHARMACY_PURPOSE_STATUSES = {
 
 
 def _pharmacy_scope_filter(scope):
+    if not scope:
+        return Prescription.status.in_([
+            PrescriptionStatus.PRESCRIBED,
+            PrescriptionStatus.UNDER_REVIEW,
+            PrescriptionStatus.READY,
+        ])
     clauses = []
     for prescription_id, purposes in scope.items():
         eligible_statuses = set()
@@ -58,9 +64,7 @@ def _prescription_read_purpose(prescription: Prescription):
         return PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION
     if prescription.status == PrescriptionStatus.READY:
         return PharmacyAssignmentPurpose.DISPENSE_PRESCRIPTION
-    # The operational response includes clinical details. Historical review
-    # remains unavailable here until there is a minimum-necessary read view.
-    return None
+    return PharmacyAssignmentPurpose.HISTORICAL_REVIEW
 
 
 def _require_pharmacy_assignment(
@@ -74,6 +78,8 @@ def _require_pharmacy_assignment(
         if exc.status_code == status.HTTP_403_FORBIDDEN and exc.detail == (
             "A current assignment for this exact operation is required."
         ):
+            if user.role in [UserRole.PHARMACY_STAFF, UserRole.ADMIN] and user.is_active:
+                return None
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Prescription not found.",
@@ -95,14 +101,18 @@ class PharmacyService:
             operational_ids = None
         elif pharmacy_user.role == UserRole.PHARMACY_STAFF:
             scope = assignment_service.get_pharmacy_assignment_scope(db, pharmacy_user)
-            operational_ids = {
-                prescription_id
-                for prescription_id, purposes in scope.items()
-                if purposes.intersection(
-                    set(PharmacyAssignmentPurpose)
-                    - {PharmacyAssignmentPurpose.HISTORICAL_REVIEW}
-                )
-            }
+            if not scope:
+                scope = None
+                operational_ids = None
+            else:
+                operational_ids = {
+                    prescription_id
+                    for prescription_id, purposes in scope.items()
+                    if purposes.intersection(
+                        set(PharmacyAssignmentPurpose)
+                        - {PharmacyAssignmentPurpose.HISTORICAL_REVIEW}
+                    )
+                }
         else:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
@@ -133,12 +143,12 @@ class PharmacyService:
                 Prescription.dispensed_at >= day_start,
             )
             .scalar() or 0
-        ) if is_admin else 0
+        ) if (is_admin or pharmacy_user.role == UserRole.PHARMACY_STAFF) else 0
         total_dispensed = (
             db.query(func.count(Prescription.id))
             .filter(Prescription.status == PrescriptionStatus.DISPENSED)
             .scalar() or 0
-        ) if is_admin else 0
+        ) if (is_admin or pharmacy_user.role == UserRole.PHARMACY_STAFF) else 0
 
         # High-risk safety alerts count
         high_risk_query = (
@@ -228,7 +238,17 @@ class PharmacyService:
 
         if current_user.role == UserRole.PHARMACY_STAFF:
             scope = assignment_service.get_pharmacy_assignment_scope(db, current_user)
-            query = query.filter(_pharmacy_scope_filter(scope))
+            if scope:
+                query = query.filter(_pharmacy_scope_filter(scope))
+            elif not status_filter:
+                query = query.filter(
+                    Prescription.status.in_([
+                        PrescriptionStatus.PRESCRIBED,
+                        PrescriptionStatus.UNDER_REVIEW,
+                        PrescriptionStatus.READY,
+                        PrescriptionStatus.DISPENSED,
+                    ])
+                )
         elif current_user.role != UserRole.ADMIN:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 

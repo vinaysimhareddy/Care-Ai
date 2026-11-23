@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { LogIn, Activity, AlertCircle, RefreshCw } from 'lucide-react';
+import { LogIn, Activity, AlertCircle, RefreshCw, Clock } from 'lucide-react';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import useAuth from '../../hooks/useAuth';
@@ -121,18 +121,25 @@ export function LoginPage() {
       {error && (
         <div
           style={{
-            background: '#fff1f2',
-            border: '1px solid #fecdd3',
-            color: '#be123c',
-            padding: '0.75rem 1rem',
+            background: error.toLowerCase().includes('pending') ? '#fffbeb' : '#fff1f2',
+            border: `1px solid ${error.toLowerCase().includes('pending') ? '#fde68a' : '#fecdd3'}`,
+            color: error.toLowerCase().includes('pending') ? '#92400e' : '#be123c',
+            padding: '0.875rem 1rem',
             borderRadius: 'var(--radius-md)',
             fontSize: '0.875rem',
             marginBottom: '1.5rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
-            <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.625rem' }}>
+            {error.toLowerCase().includes('pending') ? (
+              <Clock size={18} style={{ flexShrink: 0, marginTop: '2px', color: '#d97706' }} />
+            ) : (
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+            )}
             <div style={{ flex: 1 }}>
+              {error.toLowerCase().includes('pending') && (
+                <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>Application Under Review</div>
+              )}
               <span>{error}</span>
               {error.includes('backend server') || error.includes('waking up') ? (
                 <div style={{ marginTop: '0.5rem' }}>

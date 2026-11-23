@@ -40,6 +40,12 @@ class UserUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 
+class StaffApprovalUpdate(BaseModel):
+    """Schema for admin approval or rejection of a staff user account."""
+    approval_status: str  # "APPROVED" or "REJECTED"
+    rejection_reason: Optional[str] = None
+
+
 class UserRead(UserBase):
     """Schema for reading user details."""
     id: int

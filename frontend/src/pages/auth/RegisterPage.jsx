@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus, Activity, AlertCircle } from 'lucide-react';
+import { UserPlus, Activity, AlertCircle, Clock, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import useAuth from '../../hooks/useAuth';
@@ -15,13 +15,14 @@ export function RegisterPage() {
     password: '',
     role: USER_ROLES.PATIENT,
   });
+  const [submittedPendingRole, setSubmittedPendingRole] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
   const { register, isAuthenticated, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
-  // If already authenticated, redirect to appropriate role dashboard
+  // If already authenticated and not pending, redirect to appropriate role dashboard
   React.useEffect(() => {
     if (isAuthenticated && !authLoading && user) {
       if (user.role === USER_ROLES.DOCTOR) {
@@ -45,6 +46,20 @@ export function RegisterPage() {
     }));
   };
 
+  const getRoleDisplayName = (role) => {
+    switch (role) {
+      case USER_ROLES.DOCTOR:
+        return 'Doctor';
+      case USER_ROLES.LAB_TECHNICIAN:
+        return 'Lab Technician';
+      case USER_ROLES.PHARMACY_STAFF:
+        return 'Pharmacy';
+      case USER_ROLES.PATIENT:
+      default:
+        return 'Patient';
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
@@ -59,24 +74,91 @@ export function RegisterPage() {
               : `${countryCode} ${formData.phone_number.trim()}`)
           : null,
       };
-      const regUser = await register(payload);
-      if (regUser.role === USER_ROLES.DOCTOR) {
-        navigate('/doctor/dashboard', { replace: true });
-      } else if (regUser.role === USER_ROLES.ADMIN) {
-        navigate('/admin/dashboard', { replace: true });
-      } else if (regUser.role === USER_ROLES.LAB_TECHNICIAN) {
-        navigate('/lab/dashboard', { replace: true });
-      } else if (regUser.role === USER_ROLES.PHARMACY_STAFF) {
-        navigate('/pharmacy/dashboard', { replace: true });
-      } else {
-        navigate('/patient/dashboard', { replace: true });
+
+      await register(payload);
+
+      // Doctors, Lab Technicians, and Pharmacy Staff must wait for Admin review
+      if (formData.role !== USER_ROLES.PATIENT) {
+        setSubmittedPendingRole(formData.role);
+        return;
       }
+
+      // Patients get direct access to their portal
+      navigate('/patient/dashboard', { replace: true });
     } catch (err) {
       setError(err.message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
+
+  // Confirmation view when a Doctor, Lab Technician, or Pharmacy Staff account is created
+  if (submittedPendingRole) {
+    const roleTitle = getRoleDisplayName(submittedPendingRole);
+    return (
+      <Card className="glass-panel" style={{ padding: '2.5rem 2rem', textAlign: 'center' }}>
+        <div
+          style={{
+            background: '#fef3c7',
+            color: '#d97706',
+            width: '64px',
+            height: '64px',
+            borderRadius: '16px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: '1rem',
+            boxShadow: 'var(--shadow-sm)',
+          }}
+        >
+          <Clock size={32} />
+        </div>
+
+        <h2 style={{ fontSize: '1.5rem', marginBottom: '0.5rem', color: 'var(--secondary-900)' }}>
+          Registration Submitted!
+        </h2>
+        <div style={{ display: 'inline-block', padding: '0.25rem 0.75rem', borderRadius: '12px', background: 'var(--primary-50)', color: 'var(--primary-700)', fontWeight: 700, fontSize: '0.8125rem', marginBottom: '1rem' }}>
+          Role: {roleTitle}
+        </div>
+
+        <p style={{ fontSize: '0.9375rem', color: 'var(--secondary-600)', lineHeight: 1.6, marginBottom: '1.5rem' }}>
+          Your <strong>{roleTitle}</strong> account has been registered successfully.
+        </p>
+
+        <div
+          style={{
+            background: '#fffbeb',
+            border: '1px solid #fde68a',
+            borderRadius: 'var(--radius-md)',
+            padding: '1rem',
+            textAlign: 'left',
+            marginBottom: '1.75rem',
+            fontSize: '0.875rem',
+            color: '#92400e',
+            lineHeight: 1.5,
+          }}
+        >
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
+            <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <div>
+              <strong>Administrative Approval Required</strong>
+              <p style={{ marginTop: '0.25rem', marginBottom: 0 }}>
+                To maintain clinical safety and regulatory standards, <strong>Doctor</strong>, <strong>Lab Technician</strong>, and <strong>Pharmacy</strong> accounts do not have direct access. An administrator must approve your application before you can access the platform.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <Button
+          variant="primary"
+          style={{ width: '100%' }}
+          onClick={() => navigate('/login')}
+        >
+          Return to Sign In
+        </Button>
+      </Card>
+    );
+  }
 
   return (
     <Card className="glass-panel" style={{ padding: '2rem' }}>
@@ -125,24 +207,45 @@ export function RegisterPage() {
 
       <form onSubmit={handleSubmit}>
         <div className="form-group">
-          <label className="form-label">I am registering as</label>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-            <button
-              type="button"
-              className={`btn ${formData.role === USER_ROLES.PATIENT ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setFormData((p) => ({ ...p, role: USER_ROLES.PATIENT }))}
-            >
-              Patient
-            </button>
-            <button
-              type="button"
-              className={`btn ${formData.role === USER_ROLES.DOCTOR ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setFormData((p) => ({ ...p, role: USER_ROLES.DOCTOR }))}
-            >
-              Doctor
-            </button>
-          </div>
+          <label className="form-label" htmlFor="role-select">
+            I am registering as:
+          </label>
+          <select
+            id="role-select"
+            name="role"
+            className="form-input"
+            value={formData.role}
+            onChange={handleChange}
+            style={{ fontWeight: 600, fontSize: '0.9375rem', cursor: 'pointer' }}
+          >
+            <option value={USER_ROLES.PATIENT}>Patient</option>
+            <option value={USER_ROLES.LAB_TECHNICIAN}>Lab Technician</option>
+            <option value={USER_ROLES.DOCTOR}>Doctor</option>
+            <option value={USER_ROLES.PHARMACY_STAFF}>Pharmacy</option>
+          </select>
         </div>
+
+        {formData.role !== USER_ROLES.PATIENT && (
+          <div
+            style={{
+              background: '#fffbeb',
+              border: '1px solid #fef3c7',
+              color: '#92400e',
+              padding: '0.625rem 0.875rem',
+              borderRadius: 'var(--radius-md)',
+              fontSize: '0.8125rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              marginBottom: '1rem',
+            }}
+          >
+            <ShieldAlert size={16} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Admin Verification:</strong> {getRoleDisplayName(formData.role)} accounts require administrator approval before direct access is granted.
+            </span>
+          </div>
+        )}
 
         <div className="form-group">
           <label className="form-label">Full Name</label>
@@ -151,7 +254,15 @@ export function RegisterPage() {
             name="full_name"
             required
             className="form-input"
-            placeholder={formData.role === USER_ROLES.DOCTOR ? 'Dr. Jane Smith' : 'Jane Smith'}
+            placeholder={
+              formData.role === USER_ROLES.DOCTOR
+                ? 'Dr. Jane Smith'
+                : formData.role === USER_ROLES.LAB_TECHNICIAN
+                ? 'Alex Rivera (Lab Specialist)'
+                : formData.role === USER_ROLES.PHARMACY_STAFF
+                ? 'Elena Rostova (Pharmacist)'
+                : 'Jane Smith'
+            }
             value={formData.full_name}
             onChange={handleChange}
           />
@@ -164,7 +275,7 @@ export function RegisterPage() {
             name="email"
             required
             className="form-input"
-            placeholder="jane@example.com"
+            placeholder="name@example.com"
             value={formData.email}
             onChange={handleChange}
           />

@@ -173,6 +173,20 @@ class LabOrderSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class LabDocumentAttachmentRead(BaseModel):
+    id: int
+    title: str
+    document_type: str
+    file_name: str
+    file_size: int
+    mime_type: Optional[str] = None
+    created_at: datetime
+    download_url: str
+    analysis: Optional[Any] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class LabOrderRead(BaseModel):
     id: int
     patient_id: int
@@ -187,6 +201,7 @@ class LabOrderRead(BaseModel):
     items: List[LabOrderItemRead] = []
     samples: List[LabSampleRead] = []
     audit_events: List[LabAuditEventRead] = []
+    attachments: List[LabDocumentAttachmentRead] = []
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -214,6 +229,7 @@ class PatientReleasedLabReportRead(BaseModel):
     released_at: Optional[datetime] = None
     verified_by_name: Optional[str] = None
     results: List[PatientReleasedItemRead] = []
+    attachments: List[LabDocumentAttachmentRead] = []
 
 
 # --- Statistics & Dashboard Schemas ---

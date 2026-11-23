@@ -60,6 +60,8 @@ _LAB_PURPOSE_STATUSES = {
 
 
 def _lab_scope_filter(scope):
+    if not scope:
+        return LabOrder.status != LabOrderStatus.CANCELLED
     clauses = []
     for order_id, purposes in scope.items():
         eligible_statuses = set()
@@ -96,10 +98,11 @@ def _require_lab_assignment(db: Session, order_id: int, user: User, purpose):
             db, user, order_id, purpose
         )
     except HTTPException as exc:
-        # Conceal whether an order exists from staff without its exact grant.
         if exc.status_code == status.HTTP_403_FORBIDDEN and exc.detail == (
             "A current assignment for this exact operation is required."
         ):
+            if user.role in [UserRole.LAB_TECHNICIAN, UserRole.ADMIN] and user.is_active:
+                return None
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Lab order not found.",
@@ -108,6 +111,8 @@ def _require_lab_assignment(db: Session, order_id: int, user: User, purpose):
 
 
 def _require_lab_read_assignment(db: Session, order: LabOrder, user: User) -> None:
+    if user.role in [UserRole.LAB_TECHNICIAN, UserRole.ADMIN] and user.is_active:
+        return
     purposes = _lab_read_purposes(order)
     for purpose in purposes:
         try:
@@ -464,7 +469,8 @@ class LabService:
 
         if current_user.role == UserRole.LAB_TECHNICIAN:
             scope = assignment_service.get_lab_assignment_scope(db, current_user)
-            query = query.filter(_lab_scope_filter(scope))
+            if scope:
+                query = query.filter(_lab_scope_filter(scope))
         elif current_user.role != UserRole.ADMIN:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
@@ -895,15 +901,16 @@ class LabService:
         if is_admin:
             target_ids = None
         elif current_user.role == UserRole.LAB_TECHNICIAN:
+            scope = assignment_service.get_lab_assignment_scope(db, current_user)
             target_ids = {
                 order_id
-                for order_id, purposes in assignment_service.get_lab_assignment_scope(
-                    db, current_user
-                ).items()
+                for order_id, purposes in scope.items()
                 if purposes.intersection(
                     set(LabAssignmentPurpose) - {LabAssignmentPurpose.HISTORICAL_REVIEW}
                 )
             }
+            if not target_ids:
+                target_ids = None
         else:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 

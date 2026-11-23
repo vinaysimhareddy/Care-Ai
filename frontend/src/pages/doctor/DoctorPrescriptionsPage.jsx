@@ -65,18 +65,22 @@ export function DoctorPrescriptionsPage() {
     try {
       setLoading(true);
       const [appData, rxData] = await Promise.all([
-        appointmentService.getMyDoctorAppointments('COMPLETED').catch(() => []),
+        appointmentService.getMyDoctorAppointments().catch(() => []),
         prescriptionService.getMyDoctorPrescriptions().catch(() => []),
       ]);
-      setCompletedAppointments(appData || []);
+      const eligible = (appData || []).filter(
+        (a) => a.status === 'COMPLETED' || a.status === 'CONFIRMED'
+      );
+      setCompletedAppointments(eligible);
       setIssuedPrescriptions(rxData || []);
 
       const prescribedAppointmentIds = new Set((rxData || []).map((r) => r.appointment_id));
-      const unprescribed = (appData || []).filter((a) => !prescribedAppointmentIds.has(a.id));
-      if (unprescribed.length > 0 && !selectedAppointmentId) {
-        setSelectedAppointmentId(String(unprescribed[0].id));
-        setDiagnosis(unprescribed[0].reason || '');
-        setClinicalNotes(unprescribed[0].doctor_notes || '');
+      const unprescribed = eligible.filter((a) => !prescribedAppointmentIds.has(a.id));
+      const targetApp = unprescribed.length > 0 ? unprescribed[0] : (eligible.length > 0 ? eligible[0] : null);
+      if (targetApp && !selectedAppointmentId) {
+        setSelectedAppointmentId(String(targetApp.id));
+        setDiagnosis(targetApp.reason || targetApp.reason_for_visit || '');
+        setClinicalNotes(targetApp.doctor_notes || '');
       }
     } catch (err) {
       console.error('Failed to load prescription data:', err);
@@ -124,6 +128,7 @@ export function DoctorPrescriptionsPage() {
     try {
       setAnalyzingDraft(true);
       setFormError(null);
+      const app = completedAppointments.find((a) => String(a.id) === String(selectedAppointmentId));
       const rawAllergies = app?.patient?.allergies;
       const allergies = Array.isArray(rawAllergies)
         ? rawAllergies.map((a) => (typeof a === 'object' && a !== null ? a.name : String(a))).filter(Boolean)
@@ -168,7 +173,7 @@ export function DoctorPrescriptionsPage() {
   const handlePrescriptionSubmit = async (e) => {
     e.preventDefault();
     if (!selectedAppointmentId) {
-      setFormError('Please select a completed appointment.');
+      setFormError('Please select a consultation appointment from the dropdown or list.');
       return;
     }
     if (!diagnosis.trim()) {
@@ -271,54 +276,64 @@ export function DoctorPrescriptionsPage() {
 
       {/* Two-Column Grid: Authoring Form & Eligible Consultations */}
       <div className="grid grid-cols-3 gap-6" style={{ marginBottom: '2.5rem' }}>
-        {/* Left Column: Eligible Completed Appointments (1 col) */}
+        {/* Left Column: Eligible Appointments (1 col) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <Card
-            title="Concluded Consultations"
-            subtitle={`${pendingPrescriptionApps.length} awaiting prescription`}
+            title="Patient Consultations"
+            subtitle={`${completedAppointments.length} eligible visits`}
           >
             {loading ? (
               <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--secondary-500)' }}>
                 Loading consultations...
               </div>
-            ) : pendingPrescriptionApps.length === 0 ? (
+            ) : completedAppointments.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '1.5rem 1rem', background: '#f8fafc', borderRadius: '8px', border: '1px dashed var(--secondary-200)' }}>
                 <CheckCircle size={28} color="var(--primary-600)" style={{ marginBottom: '0.5rem' }} />
-                <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>All Completed Visits Prescribed</div>
+                <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>No Consultations Found</div>
                 <p style={{ color: 'var(--secondary-500)', fontSize: '0.75rem', marginTop: '4px' }}>
-                  No pending completed visits requiring prescription.
+                  No confirmed or completed visits available to prescribe.
                 </p>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem' }}>
-                {pendingPrescriptionApps.map((app) => (
-                  <div
-                    key={app.id}
-                    onClick={() => handleAppointmentSelect(app.id)}
-                    style={{
-                      padding: '0.75rem',
-                      borderRadius: 'var(--radius-md)',
-                      border: String(selectedAppointmentId) === String(app.id) ? '2px solid var(--primary-600)' : '1px solid var(--secondary-200)',
-                      background: String(selectedAppointmentId) === String(app.id) ? 'var(--primary-50)' : '#ffffff',
-                      cursor: 'pointer',
-                      transition: 'all var(--transition-fast)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-                      <span style={{ fontWeight: 700, fontSize: '0.875rem' }}>
-                        {app.patient?.user?.full_name || `Patient #${app.patient_id}`}
-                      </span>
-                      <Badge variant="teal" style={{ fontSize: '0.6875rem' }}>Completed</Badge>
+                {completedAppointments.map((app) => {
+                  const isPrescribed = prescribedAppointmentIds.has(app.id);
+                  return (
+                    <div
+                      key={app.id}
+                      onClick={() => handleAppointmentSelect(app.id)}
+                      style={{
+                        padding: '0.75rem',
+                        borderRadius: 'var(--radius-md)',
+                        border: String(selectedAppointmentId) === String(app.id) ? '2px solid var(--primary-600)' : '1px solid var(--secondary-200)',
+                        background: String(selectedAppointmentId) === String(app.id) ? 'var(--primary-50)' : '#ffffff',
+                        cursor: 'pointer',
+                        transition: 'all var(--transition-fast)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                        <span style={{ fontWeight: 700, fontSize: '0.875rem' }}>
+                          {app.patient?.user?.full_name || `Patient #${app.patient_id}`}
+                        </span>
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <Badge variant={app.status === 'COMPLETED' ? 'teal' : 'blue'} style={{ fontSize: '0.6875rem' }}>
+                            {app.status}
+                          </Badge>
+                          {isPrescribed && (
+                            <Badge variant="green" style={{ fontSize: '0.6875rem' }}>Prescribed</Badge>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Clock size={12} color="var(--primary-600)" />
+                        {formatDateTime(app.scheduled_start)}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--secondary-700)', marginTop: '4px' }}>
+                        <strong>Reason:</strong> {app.reason || app.reason_for_visit}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Clock size={12} color="var(--primary-600)" />
-                      {formatDateTime(app.scheduled_start)}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--secondary-700)', marginTop: '4px' }}>
-                      <strong>Reason:</strong> {app.reason || app.reason_for_visit}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -381,6 +396,27 @@ export function DoctorPrescriptionsPage() {
             )}
 
             <form onSubmit={handlePrescriptionSubmit}>
+              {/* Target Consultation Appointment Selector */}
+              <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>
+                  Target Patient & Consultation *
+                </label>
+                <select
+                  className="form-input"
+                  value={selectedAppointmentId}
+                  onChange={(e) => handleAppointmentSelect(e.target.value)}
+                  style={{ fontWeight: 500 }}
+                  required
+                >
+                  <option value="">-- Choose Patient / Consultation Visit --</option>
+                  {completedAppointments.map((app) => (
+                    <option key={app.id} value={app.id}>
+                      {app.patient?.user?.full_name || `Patient #${app.patient_id}`} — {app.reason || 'Consultation'} ({app.status}) #{app.id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Diagnosis and Notes */}
               <div className="grid grid-cols-2 gap-4" style={{ marginBottom: '1rem' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
@@ -571,7 +607,7 @@ export function DoctorPrescriptionsPage() {
                   type="submit"
                   variant="primary"
                   icon={Send}
-                  disabled={submitting || !selectedAppointmentId}
+                  disabled={submitting}
                   style={{ padding: '0.625rem 1.5rem' }}
                 >
                   {submitting ? 'Issuing E-Prescription...' : 'Sign & Issue Digital Prescription'}

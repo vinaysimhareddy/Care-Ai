@@ -13,6 +13,10 @@ import {
   ShieldCheck,
   X,
   Stethoscope,
+  Sparkles,
+  Download,
+  AlertCircle,
+  Camera,
 } from 'lucide-react';
 import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
@@ -523,6 +527,95 @@ export function DoctorLabOrdersPage() {
                   ))}
                 </tbody>
               </table>
+
+              {/* Attached Diagnostic Reports & X-Ray Scans */}
+              <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '2px solid var(--secondary-200)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.875rem' }}>
+                  <h4 style={{ fontSize: '1rem', fontWeight: 800, margin: 0, color: 'var(--secondary-900)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={18} color="#6366f1" /> Attached Diagnostic Reports & X-Rays ({selectedOrder.attachments?.length || 0})
+                  </h4>
+                  <Badge variant="purple">AI Analysis Enabled</Badge>
+                </div>
+
+                {(!selectedOrder.attachments || selectedOrder.attachments.length === 0) ? (
+                  <div style={{ padding: '1rem', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', fontSize: '0.8125rem', color: 'var(--secondary-500)', textAlign: 'center' }}>
+                    No report sheets or X-rays attached to this order yet.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    {selectedOrder.attachments.map((att) => (
+                      <div key={att.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '1rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                          <div>
+                            <div style={{ fontWeight: 800, fontSize: '0.9375rem', color: 'var(--secondary-900)' }}>
+                              {att.title}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)' }}>
+                              {att.file_name} • {Math.round((att.file_size || 0) / 1024)} KB • {att.created_at ? new Date(att.created_at).toLocaleDateString() : ''}
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            <Badge variant={att.document_type === 'IMAGING' ? 'purple' : 'blue'}>
+                              {att.document_type === 'IMAGING' ? 'X-Ray / Imaging' : 'Lab Report'}
+                            </Badge>
+                            <a
+                              href={att.download_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-outline"
+                              style={{ padding: '0.3rem 0.625rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px', textDecoration: 'none' }}
+                            >
+                              <Download size={12} /> View File
+                            </a>
+                          </div>
+                        </div>
+
+                        {/* AI Scan Analysis for Doctor */}
+                        {att.analysis && (
+                          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '0.75rem', marginTop: '0.5rem' }}>
+                            <div style={{ color: '#4338ca', fontWeight: 800, fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
+                              <Sparkles size={13} /> AI Clinical Insights:
+                            </div>
+                            <p style={{ fontSize: '0.8125rem', color: 'var(--secondary-800)', margin: '0 0 0.5rem 0' }}>
+                              {att.analysis.summary}
+                            </p>
+
+                            {/* What the problems are */}
+                            {att.analysis.potential_concerns && att.analysis.potential_concerns.length > 0 && (
+                              <div style={{ background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '6px', padding: '0.5rem 0.75rem', marginBottom: '0.5rem' }}>
+                                <div style={{ color: '#be123c', fontWeight: 700, fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                                  <AlertCircle size={13} /> Detected Clinical Problems & Abnormalities:
+                                </div>
+                                <ul style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.75rem', color: '#9f1239' }}>
+                                  {att.analysis.potential_concerns.map((p, idx) => (
+                                    <li key={idx}>
+                                      {typeof p === 'object' && p !== null
+                                        ? p.message || p.concern || JSON.stringify(p)
+                                        : String(p)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {/* Key findings */}
+                            {att.analysis.key_findings && att.analysis.key_findings.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                                {att.analysis.key_findings.map((f, idx) => (
+                                  <span key={idx} style={{ background: '#e0e7ff', color: '#3730a3', padding: '2px 6px', borderRadius: '10px', fontSize: '0.6875rem', fontWeight: 600 }}>
+                                    {f}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div style={{ padding: '1rem 1.75rem', borderTop: '1px solid var(--secondary-200)', display: 'flex', justifyContent: 'flex-end' }}>

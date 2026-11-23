@@ -43,10 +43,12 @@ yarn-error.log*
 
 # Environment & Secrets
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+*.env
+.env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+!frontend/.env.production
 *.pem
 *.key
 

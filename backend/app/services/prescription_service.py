@@ -82,27 +82,64 @@ class PrescriptionService:
                 detail="You can only create prescriptions for appointments assigned to you.",
             )
 
-        # Enforce appointment must be COMPLETED
-        if appointment.status != AppointmentStatus.COMPLETED:
+        # Enforce appointment must be CONFIRMED or COMPLETED
+        if appointment.status not in (AppointmentStatus.COMPLETED, AppointmentStatus.CONFIRMED):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    f"Prescriptions can only be authored for completed consultations. "
+                    f"Prescriptions can only be authored for confirmed or completed consultations. "
                     f"Current appointment status is '{appointment.status.value}'."
                 ),
             )
 
-        # Prevent duplicate prescriptions for same appointment
+        if appointment.status == AppointmentStatus.CONFIRMED:
+            appointment.status = AppointmentStatus.COMPLETED
+            if not appointment.doctor_notes:
+                appointment.doctor_notes = prescription_in.clinical_notes or prescription_in.diagnosis
+
+        # Prevent duplicate prescriptions or update existing pending prescription
         existing_prescription = (
             db.query(Prescription)
             .filter(Prescription.appointment_id == appointment.id)
             .first()
         )
         if existing_prescription:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"A prescription has already been issued for appointment #{appointment.id} (Prescription ID #{existing_prescription.id}).",
-            )
+            if existing_prescription.status in [
+                PrescriptionStatus.PRESCRIBED,
+                PrescriptionStatus.UNDER_REVIEW,
+            ]:
+                existing_prescription.diagnosis = prescription_in.diagnosis
+                existing_prescription.clinical_notes = prescription_in.clinical_notes
+                existing_prescription.notes = prescription_in.notes or prescription_in.clinical_notes
+                existing_prescription.valid_until = prescription_in.valid_until
+
+                # Clear and replace items
+                db.query(PrescriptionItem).filter(
+                    PrescriptionItem.prescription_id == existing_prescription.id
+                ).delete()
+                for item_in in prescription_in.items:
+                    med_name = (item_in.medication_name or item_in.drug_name or "").strip()
+                    if med_name:
+                        db.add(
+                            PrescriptionItem(
+                                prescription_id=existing_prescription.id,
+                                medication_name=med_name,
+                                drug_name=med_name,
+                                dosage=item_in.dosage.strip(),
+                                frequency=item_in.frequency.strip(),
+                                duration=item_in.duration.strip(),
+                                route_of_administration=item_in.route_of_administration or "Oral",
+                                instructions=item_in.instructions,
+                            )
+                        )
+                db.commit()
+                db.refresh(existing_prescription)
+                return PrescriptionService.get_by_id(db=db, prescription_id=existing_prescription.id)
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"A prescription has already been issued and processed for appointment #{appointment.id} (Status: {existing_prescription.status.value}).",
+                )
 
         # Validate items
         if not prescription_in.items or len(prescription_in.items) == 0:

@@ -11,6 +11,9 @@ class Token(BaseModel):
     user_id: int
     email: str
     full_name: str
+    is_verified: Optional[bool] = None
+    requires_approval: Optional[bool] = None
+    approval_status: Optional[str] = None
 
 
 class TokenPayload(BaseModel):

@@ -26,6 +26,20 @@ export const adminService = {
   },
 
   /**
+   * Retrieve list of laboratory technician and pharmacy staff applications pending approval.
+   */
+  async getPendingStaff(skip = 0, limit = 50) {
+    return await api.get(`/admin/pending-staff?skip=${skip}&limit=${limit}`);
+  },
+
+  /**
+   * Approve or reject a staff user account.
+   */
+  async reviewStaff(userId, approvalData) {
+    return await api.put(`/admin/staff/${userId}/approval`, approvalData);
+  },
+
+  /**
    * Retrieve full audit list of registered platform user accounts.
    */
   async listUsers(skip = 0, limit = 100) {

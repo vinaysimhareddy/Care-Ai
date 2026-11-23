@@ -88,6 +88,15 @@ export const labService = {
     return await api.post(`/lab/orders/${orderId}/release`);
   },
 
+  // --- Attachments (Lab Reports & X-Ray Scans) ---
+  async uploadAttachment(orderId, formData) {
+    return await api.post(`/lab/orders/${orderId}/upload-attachment`, formData);
+  },
+
+  async getAttachments(orderId) {
+    return await api.get(`/lab/orders/${orderId}/attachments`);
+  },
+
   // --- Patient Portal ---
   async getPatientReports(skip = 0, limit = 50) {
     return await api.get(`/lab/patient/my-reports?skip=${skip}&limit=${limit}`);

@@ -18,11 +18,11 @@ router = APIRouter(tags=["AI Document Analysis"])
     "/medical-documents/{document_id}/analyze",
     response_model=DocumentAnalysisRead,
     status_code=status.HTTP_200_OK,
-    summary="Request responsible AI clinical analysis of an owned medical document",
+    summary="Request responsible AI clinical analysis of a medical document",
 )
 def analyze_medical_document(
     document_id: int,
-    current_user: User = Depends(get_current_patient_user),
+    current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> DocumentAnalysisRead:
     """Analyze text from an owned medical record, extract findings/lab markers, and save structured insight report."""
