@@ -36,6 +36,7 @@ from app.models.lab import (
 )
 from app.core.security import get_password_hash
 from app.core.storage import storage_service
+from app.services.dev_staff_provisioning import provision_dev_staff_accounts
 
 
 def upsert_user(
@@ -60,7 +61,7 @@ def upsert_user(
         )
         db.add(user)
         db.flush()
-        print(f"  [OK] Created {role.value}: {email} / {password} ({full_name})")
+        print(f"  [OK] Created {role.value}: {email} ({full_name})")
     else:
         user.hashed_password = get_password_hash(password)
         user.full_name = full_name
@@ -277,23 +278,10 @@ def seed_database(db: Optional[Session] = None):
             },
         )
 
-        # 1d. Lab Technician: P. Vinay
-        lab_tech = upsert_user(
-            db=db,
-            email="vinaysimha27@gmail.com",
-            password="Vinay@736",
-            full_name="P. Vinay",
-            role=UserRole.LAB_TECHNICIAN,
-        )
-
-        # 1e. Pharmacy Staff: K. Pujita
-        pharmacy_staff = upsert_user(
-            db=db,
-            email="tirupujitha03@gmail.com",
-            password="tiru@333",
-            full_name="K. Pujita",
-            role=UserRole.PHARMACY_STAFF,
-        )
+        # 1d-1e. Predefined Lab Technician & Pharmacy Staff (environment-driven; preserves existing accounts)
+        provision_dev_staff_accounts(db)
+        lab_tech = db.query(User).filter(User.role == UserRole.LAB_TECHNICIAN).first()
+        pharmacy_staff = db.query(User).filter(User.role == UserRole.PHARMACY_STAFF).first()
 
         # Also preserve legacy system accounts if existing for backward compatibility
         legacy_lab_tech = db.query(User).filter(User.email == "lab.tech@careai.com").first()
@@ -1245,17 +1233,17 @@ def seed_database(db: Optional[Session] = None):
                 "type": NotificationType.DOCTOR_APPROVAL,
                 "priority": NotificationPriority.HIGH,
             },
-            # Primary Lab Technician: P. Vinay
+            # Primary Lab Technician
             {
-                "user_email": "vinaysimha27@gmail.com",
+                "user_email": lab_tech.email if lab_tech else "lab.tech@careai.com",
                 "title": "Diagnostic Requisition Queue Ready",
                 "message": "Diagnostic laboratory bench ready. STAT specimen pending for Johnathan Doe (Troponin I + CBC).",
                 "type": NotificationType.SYSTEM,
                 "priority": NotificationPriority.HIGH,
             },
-            # Primary Pharmacy Staff: K. Pujita
+            # Primary Pharmacy Staff
             {
-                "user_email": "tirupujitha03@gmail.com",
+                "user_email": pharmacy_staff.email if pharmacy_staff else "pharmacy.staff@careai.com",
                 "title": "Prescription Fulfillment Ready",
                 "message": "Digital prescription for Lisinopril 20mg + Hydrochlorothiazide 12.5mg received in the fulfillment queue.",
                 "type": NotificationType.PRESCRIPTION,

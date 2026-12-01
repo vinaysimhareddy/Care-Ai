@@ -5,6 +5,7 @@ from app.models.patient import PatientProfile
 from app.models.doctor import DoctorProfile, DoctorApprovalStatus
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import Prescription, PrescriptionItem
+from app.models.pharmacy_inventory import PharmacyInventory
 from app.models.ai_report import AIAnalysisReport, InteractionSeverity
 from app.models.availability import DoctorAvailability, DoctorUnavailableDate
 from app.models.notification import Notification, NotificationType, NotificationPriority
@@ -46,6 +47,7 @@ __all__ = [
     "AppointmentStatus",
     "Prescription",
     "PrescriptionItem",
+    "PharmacyInventory",
     "AIAnalysisReport",
     "InteractionSeverity",
     "DoctorAvailability",

@@ -19,6 +19,8 @@ import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import useAuth from '../../hooks/useAuth';
 import pharmacyService from '../../services/pharmacyService';
+import PharmacyInventoryCard from '../../components/pharmacy/PharmacyInventoryCard';
+import PharmacyAIAssistantPanel from '../../components/pharmacy/PharmacyAIAssistantPanel';
 
 export function PharmacyDashboardPage() {
   const { user } = useAuth();
@@ -304,6 +306,12 @@ export function PharmacyDashboardPage() {
               </div>
             )}
           </Card>
+
+          {/* Live Medicine Inventory & Stock Availability */}
+          <PharmacyInventoryCard />
+
+          {/* Dedicated Pharmacy AI & RAG Assistant Section */}
+          <PharmacyAIAssistantPanel prescriptions={data?.pending_dispensations || []} />
         </>
       )}
     </div>

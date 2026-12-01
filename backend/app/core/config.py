@@ -58,6 +58,14 @@ class Settings(BaseSettings):
     AI_MODEL_NAME: str = os.getenv("AI_MODEL_NAME", "gemini-3.5-flash")
     RAG_EMBEDDING_MODEL: str = "gemini-embedding-001"
 
+    # Predefined Development Staff Provisioning (optional; used only in development)
+    DEV_LAB_TECH_EMAIL: str = os.getenv("DEV_LAB_TECH_EMAIL", "")
+    DEV_LAB_TECH_PASSWORD: str = os.getenv("DEV_LAB_TECH_PASSWORD", "")
+    DEV_LAB_TECH_NAME: str = os.getenv("DEV_LAB_TECH_NAME", "Laboratory Technician")
+    DEV_PHARMACY_EMAIL: str = os.getenv("DEV_PHARMACY_EMAIL", "")
+    DEV_PHARMACY_PASSWORD: str = os.getenv("DEV_PHARMACY_PASSWORD", "")
+    DEV_PHARMACY_NAME: str = os.getenv("DEV_PHARMACY_NAME", "Pharmacy Staff")
+
     def get_cors_origins(self) -> List[str]:
         """Parse ALLOWED_ORIGINS into a clean list of strings."""
         if isinstance(self.ALLOWED_ORIGINS, str):

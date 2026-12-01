@@ -219,9 +219,7 @@ export function RegisterPage() {
             style={{ fontWeight: 600, fontSize: '0.9375rem', cursor: 'pointer' }}
           >
             <option value={USER_ROLES.PATIENT}>Patient</option>
-            <option value={USER_ROLES.LAB_TECHNICIAN}>Lab Technician</option>
             <option value={USER_ROLES.DOCTOR}>Doctor</option>
-            <option value={USER_ROLES.PHARMACY_STAFF}>Pharmacy</option>
           </select>
         </div>
 

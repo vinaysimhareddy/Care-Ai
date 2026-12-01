@@ -39,11 +39,11 @@ class AuthService:
     @staticmethod
     def register_user(db: Session, user_in: UserCreate) -> User:
         """Register a new user and initialize role-specific profile stub."""
-        # Enforce secure role creation strategy: restrict public self-registration of Admin accounts
-        if user_in.role == UserRole.ADMIN:
+        # Enforce secure role creation strategy: restrict public self-registration of privileged/staff roles
+        if user_in.role in (UserRole.ADMIN, UserRole.LAB_TECHNICIAN, UserRole.PHARMACY_STAFF):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Public registration of administrator accounts is restricted. Administrators must be provisioned internally.",
+                detail="Public registration is restricted for privileged and staff roles. Accounts must be provisioned internally.",
             )
 
         try:

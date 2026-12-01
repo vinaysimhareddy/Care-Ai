@@ -1,11 +1,13 @@
 """FastAPI API routes for Pharmacy Staff workspace, prescription queue, dispensing, and safety alerts."""
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Path, Body, status, HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.models.user import User, UserRole
 from app.models.prescription import Prescription, PrescriptionStatus
+from app.models.pharmacy_inventory import PharmacyInventory
 from app.models.ai_report import InteractionSeverity
 from app.dependencies.auth import (
     get_current_active_user,
@@ -21,6 +23,7 @@ from app.schemas.pharmacy import (
     PrescriptionDispenseRequest,
     PharmacyStatsResponse,
 )
+from app.schemas.pharmacy_ai import PharmacyInventoryRead
 from app.schemas.dashboard import PharmacyDashboardResponse
 from app.schemas.prescription import PrescriptionRead
 from app.schemas.ai import AISafetyReportResponse
@@ -41,6 +44,48 @@ def get_pharmacy_dashboard(
     if current_user.role not in [UserRole.PHARMACY_STAFF, UserRole.ADMIN]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     return dashboard_service.get_pharmacy_dashboard(db=db, pharmacy_user=current_user)
+
+
+@router.get("/inventory", response_model=List[PharmacyInventoryRead])
+def get_pharmacy_inventory(
+    search: Optional[str] = Query(None, description="Search by medicine name, generic name, or category"),
+    low_stock_only: bool = Query(False, description="Return only items at or below reorder threshold"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Retrieve live medicine inventory and stock availability from the database."""
+    if current_user.role not in [UserRole.PHARMACY_STAFF, UserRole.ADMIN] or (
+        current_user.role == UserRole.PHARMACY_STAFF and not current_user.is_verified
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
+    query = db.query(PharmacyInventory).filter(PharmacyInventory.is_active.is_(True))
+    if search and search.strip():
+        escaped = (
+            search.strip()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        pattern = f"%{escaped}%"
+        query = query.filter(
+            or_(
+                PharmacyInventory.medicine_name.ilike(pattern, escape="\\"),
+                PharmacyInventory.generic_name.ilike(pattern, escape="\\"),
+                PharmacyInventory.category.ilike(pattern, escape="\\"),
+            )
+        )
+    if low_stock_only:
+        query = query.filter(PharmacyInventory.stock_quantity <= PharmacyInventory.reorder_level)
+
+    return (
+        query.order_by(PharmacyInventory.medicine_name.asc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
 
 
 @router.get("/prescriptions", response_model=List[PharmacyPrescriptionSummary])
