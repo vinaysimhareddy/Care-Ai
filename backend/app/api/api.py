@@ -15,6 +15,7 @@ from app.api.routes.medical_documents import router as medical_documents_router,
 from app.api.routes.document_analyses import router as document_analyses_router
 from app.api.routes.ai_assistant import router as ai_assistant_router
 from app.api.routes.lab import router as lab_router
+from app.api.routes.lab_ai import router as lab_ai_router
 from app.api.routes.pharmacy import router as pharmacy_router
 from app.api.routes.assignments import router as assignments_router
 
@@ -35,6 +36,7 @@ api_router.include_router(doctor_documents_router)
 api_router.include_router(document_analyses_router)
 api_router.include_router(ai_assistant_router)
 api_router.include_router(lab_router)
+api_router.include_router(lab_ai_router)
 api_router.include_router(pharmacy_router)
 api_router.include_router(assignments_router)
 

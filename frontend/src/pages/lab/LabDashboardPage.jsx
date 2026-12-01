@@ -23,6 +23,7 @@ import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import useAuth from '../../hooks/useAuth';
 import labService from '../../services/labService';
+import LabAIAssistantPanel from '../../components/lab/LabAIAssistantPanel';
 
 export function LabDashboardPage() {
   const { user } = useAuth();
@@ -592,6 +593,9 @@ export function LabDashboardPage() {
           </div>
         )}
       </Card>
+
+      {/* Dedicated Laboratory AI & RAG Assistant Section */}
+      <LabAIAssistantPanel orders={queue} />
 
       {/* Modal 1: Collect Specimen */}
       {activeModal === 'COLLECT' && selectedOrder && (
