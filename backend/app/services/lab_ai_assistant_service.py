@@ -57,7 +57,7 @@ _QUEUE_INTENT_PATTERN = re.compile(
 )
 
 _CATALOG_INTENT_PATTERN = re.compile(
-    r"\b(catalog|available\s+tests|list\s+tests|all\s+tests|test\s+directory|turnaround)\b",
+    r"\b(catalog|available\s+tests|list\s+(?:of\s+)?tests|all\s+tests|what\s+tests|test\s+directory|turnaround)\b",
     flags=re.IGNORECASE,
 )
 
@@ -343,6 +343,7 @@ class LabAIAssistantService:
             )
             return LabAIContextSummary(
                 assigned_orders_count=len(assigned_orders),
+                assigned_order_ids=[o.id for o in assigned_orders],
                 pending_collection_count=pending_collection,
                 awaiting_verification_count=awaiting_verification,
                 critical_alerts_count=critical_alerts,

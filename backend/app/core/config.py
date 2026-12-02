@@ -55,7 +55,7 @@ class Settings(BaseSettings):
         or ""
     )
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-    AI_MODEL_NAME: str = os.getenv("AI_MODEL_NAME", "gemini-3.5-flash")
+    AI_MODEL_NAME: str = os.getenv("AI_MODEL_NAME", "gemini-3.5-flash-lite")
     RAG_EMBEDDING_MODEL: str = "gemini-embedding-001"
 
     # Predefined Development Staff Provisioning (optional; used only in development)

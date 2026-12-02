@@ -425,3 +425,51 @@ def test_pharmacy_conversations_isolated_and_ingestion_safe(
     assert listed.status_code == status.HTTP_200_OK
     assert len(listed.json()) == 1
     assert listed.json()[0]["id"] == conv_id
+
+
+def test_pharmacy_floating_assistant_uses_live_inventory_and_exposes_assigned_ids(
+    client: TestClient, db_session: Session, monkeypatch
+):
+    admin = _make_user(db_session, "pharmfloat-admin@test.local", UserRole.ADMIN, "Admin")
+    pharm = _make_user(db_session, "pharmfloat-staff@test.local", UserRole.PHARMACY_STAFF, "Pharm Float")
+    doctor = _make_user(db_session, "pharmfloat-doc@test.local", UserRole.DOCTOR, "Doc")
+    patient = _make_user(db_session, "pharmfloat-pat@test.local", UserRole.PATIENT, "Pat")
+    rx, _inv = _seed_rx_and_inventory(db_session, doctor, patient)
+
+    assignment = PharmacyAssignment(
+        prescription_id=rx.id,
+        assignee_user_id=pharm.id,
+        granted_by_user_id=admin.id,
+        purpose=PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION,
+        status=AssignmentStatus.ACTIVE,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+    )
+    db_session.add(assignment)
+    db_session.commit()
+
+    summary = client.get("/api/v1/pharmacy/ai/context-summary", headers=_auth_headers(pharm))
+    assert summary.status_code == status.HTTP_200_OK
+    assert rx.id in summary.json()["assigned_prescription_ids"]
+
+    # Even for a second pharmacist with 0 assigned Rx, floating /ai-assistant/chat gets live inventory
+    pharm_unassigned = _make_user(
+        db_session, "pharmfloat-unassigned@test.local", UserRole.PHARMACY_STAFF, "Pharm NoRx"
+    )
+    monkeypatch.setattr(rag_service, "retrieve", lambda *args, **kwargs: [])
+    captured = {}
+
+    def fake_gen(*, system_prompt, user_prompt, response_mime_type):
+        captured["user"] = user_prompt
+        return "Metformin 500mg currently has 10 tablets in stock (low stock)."
+
+    monkeypatch.setattr(ai_client, "generate_grounded_completion", fake_gen)
+    res = client.post(
+        "/api/v1/ai-assistant/chat",
+        headers=_auth_headers(pharm_unassigned),
+        json={"message": "Check Metformin stock availability"},
+    )
+    assert res.status_code == status.HTTP_200_OK
+    assert "Metformin 500mg" in captured["user"]
+    assert "stock_quantity" in captured["user"]
+    assert "10" in captured["user"]
+    assert "Private Patient" not in captured["user"]

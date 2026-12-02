@@ -170,6 +170,7 @@ export function PharmacyAIAssistantPanel({ prescriptions = [] }) {
         loadMetadata();
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticUserMsg.id));
       setError(formatPharmacyAiError(err));
     } finally {
       setIsSending(false);
@@ -241,7 +242,12 @@ export function PharmacyAIAssistantPanel({ prescriptions = [] }) {
           )}
           <select
             aria-label="Focus on assigned prescription"
-            value={selectedPrescriptionId}
+            value={
+              Array.isArray(summary?.assigned_prescription_ids) &&
+              summary.assigned_prescription_ids.includes(Number(selectedPrescriptionId))
+                ? selectedPrescriptionId
+                : ''
+            }
             onChange={(e) => setSelectedPrescriptionId(e.target.value)}
             style={{
               padding: '0.4rem 0.65rem',
@@ -252,12 +258,22 @@ export function PharmacyAIAssistantPanel({ prescriptions = [] }) {
               color: 'var(--secondary-800)',
             }}
           >
-            <option value="">All Assigned Prescriptions & Stock</option>
-            {prescriptions.map((rx) => (
-              <option key={rx.id} value={rx.id}>
-                Rx #{rx.id} ({rx.status}) — {rx.medication_names?.join(', ') || rx.medication}
-              </option>
-            ))}
+            <option value="">
+              {(summary?.assigned_prescription_ids?.length || 0) === 0
+                ? 'Inventory & Pharmacy SOPs (0 Assigned Rx)'
+                : 'All Assigned Prescriptions & Stock'}
+            </option>
+            {prescriptions
+              .filter(
+                (rx) =>
+                  Array.isArray(summary?.assigned_prescription_ids) &&
+                  summary.assigned_prescription_ids.includes(rx.id)
+              )
+              .map((rx) => (
+                <option key={rx.id} value={rx.id}>
+                  Rx #{rx.id} ({rx.status}) — {rx.medication_names?.join(', ') || rx.medication}
+                </option>
+              ))}
           </select>
         </div>
       </div>

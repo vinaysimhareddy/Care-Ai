@@ -19,7 +19,7 @@ import labAiService from '../../services/labAiService';
 
 const LAB_SUGGESTED_QUESTIONS = [
   'Summarize my assigned lab orders and pending specimen collections',
-  'Explain preparation instructions and specimen requirements for Fasting Blood Glucose',
+  'Explain preparation instructions and specimen requirements for Lipid Panel and Hemoglobin A1c',
   'Explain specimen rejection criteria for hemolyzed, clotted, or insufficient samples',
   'Which assigned orders are awaiting verification or have critical panic alerts?',
 ];
@@ -170,6 +170,7 @@ export function LabAIAssistantPanel({ orders = [] }) {
         loadMetadata();
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticUserMsg.id));
       setError(formatLabAiError(err));
     } finally {
       setIsSending(false);
@@ -238,7 +239,12 @@ export function LabAIAssistantPanel({ orders = [] }) {
           )}
           <select
             aria-label="Focus on assigned lab order"
-            value={selectedOrderId}
+            value={
+              Array.isArray(summary?.assigned_order_ids) &&
+              summary.assigned_order_ids.includes(Number(selectedOrderId))
+                ? selectedOrderId
+                : ''
+            }
             onChange={(e) => setSelectedOrderId(e.target.value)}
             style={{
               padding: '0.4rem 0.65rem',
@@ -249,12 +255,22 @@ export function LabAIAssistantPanel({ orders = [] }) {
               color: 'var(--secondary-800)',
             }}
           >
-            <option value="">All Assigned Orders & Catalog</option>
-            {orders.map((order) => (
-              <option key={order.id} value={order.id}>
-                Order #{order.id} ({order.status}) — {order.test_names?.slice(0, 2).join(', ')}
-              </option>
-            ))}
+            <option value="">
+              {(summary?.assigned_order_ids?.length || 0) === 0
+                ? 'Lab Catalog & SOPs (0 Assigned Orders)'
+                : 'All Assigned Orders & Catalog'}
+            </option>
+            {orders
+              .filter(
+                (order) =>
+                  Array.isArray(summary?.assigned_order_ids) &&
+                  summary.assigned_order_ids.includes(order.id)
+              )
+              .map((order) => (
+                <option key={order.id} value={order.id}>
+                  Order #{order.id} ({order.status}) — {order.test_names?.slice(0, 2).join(', ')}
+                </option>
+              ))}
           </select>
         </div>
       </div>

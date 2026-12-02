@@ -60,7 +60,7 @@ class AIClient:
         return (
             os.getenv("AI_MODEL_NAME")
             or settings.AI_MODEL_NAME
-            or "gemini-3.5-flash"
+            or "gemini-3.5-flash-lite"
         ).strip()
 
     @property
@@ -193,7 +193,14 @@ class AIClient:
 
         # Candidate model hierarchy to gracefully handle region/version availability
         candidate_models = [preferred_model]
-        for fallback in ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.1-flash-lite"]:
+        for fallback in [
+            "gemini-3.5-flash-lite",
+            "gemini-flash-lite-latest",
+            "gemini-3.5-flash",
+            "gemini-flash-latest",
+            "gemini-3.8-flash",
+            "gemini-3.1-flash-lite",
+        ]:
             if fallback not in candidate_models:
                 candidate_models.append(fallback)
 
@@ -228,8 +235,24 @@ class AIClient:
             except Exception as err:
                 last_error = err
                 err_str = str(err).lower()
-                # If model is not found, unsupported, experiencing demand spikes, or rate-limited, attempt next candidate
-                if any(code in err_str for code in ["404", "not found", "unsupported", "503", "unavailable", "high demand", "429", "resource_exhausted"]):
+                # If model is not found, unsupported, experiencing demand spikes, timed out, or rate-limited, attempt next candidate
+                if any(
+                    code in err_str
+                    for code in [
+                        "404",
+                        "not found",
+                        "unsupported",
+                        "503",
+                        "unavailable",
+                        "high demand",
+                        "504",
+                        "deadline",
+                        "timed out",
+                        "timeout",
+                        "429",
+                        "resource_exhausted",
+                    ]
+                ):
                     logger.warning(
                         "Candidate Gemini model '%s' unavailable (%s: %s); trying next candidate.",
                         model,

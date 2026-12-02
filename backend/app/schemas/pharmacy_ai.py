@@ -87,6 +87,7 @@ class PharmacyAIContextSummary(BaseModel):
     """Authorized dispensary, inventory, and RAG availability summary for Pharmacy Staff."""
 
     assigned_prescriptions_count: int = 0
+    assigned_prescription_ids: List[int] = []
     awaiting_review_count: int = 0
     ready_for_dispensing_count: int = 0
     inventory_items_count: int = 0

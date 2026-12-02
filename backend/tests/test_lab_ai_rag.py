@@ -368,3 +368,71 @@ def test_lab_ai_conversations_isolated_and_sop_ingestion_safe(
     assert listed.status_code == status.HTTP_200_OK
     assert len(listed.json()) == 1
     assert listed.json()[0]["id"] == conv_id
+
+
+def test_lab_floating_assistant_uses_catalog_and_handles_critical_panic_results(
+    client: TestClient, db_session: Session, monkeypatch
+):
+    from app.models.lab import ResultFlag
+    from app.services.ai.context_retrieval import context_retrieval_service
+
+    admin = _make_user(db_session, "labfloat-admin@test.local", UserRole.ADMIN, "Admin")
+    tech = _make_user(db_session, "labfloat-tech@test.local", UserRole.LAB_TECHNICIAN, "Tech Float")
+    doctor = _make_user(db_session, "labfloat-doc@test.local", UserRole.DOCTOR, "Doc")
+    patient = _make_user(db_session, "labfloat-pat@test.local", UserRole.PATIENT, "Pat")
+    test, order = _seed_lab_order(db_session, doctor, patient)
+
+    # Create an assigned order with a critical panic LabResult to verify serialization fields
+    assignment = LabAssignment(
+        lab_order_id=order.id,
+        assignee_user_id=tech.id,
+        granted_by_user_id=admin.id,
+        purpose=LabAssignmentPurpose.VERIFY_RESULTS,
+        status=AssignmentStatus.ACTIVE,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+    )
+    order.status = LabOrderStatus.RESULTS_ENTERED
+    db_session.add(assignment)
+    db_session.flush()
+    order_item = order.items[0]
+    panic = LabResult(
+        lab_order_item_id=order_item.id,
+        test_name=test.test_name,
+        numeric_value=420.0,
+        unit="mg/dL",
+        reference_range="70 - 99",
+        result_flag=ResultFlag.CRITICAL,
+        entered_by_user_id=tech.id,
+        is_critical=True,
+    )
+    db_session.add(panic)
+    db_session.commit()
+
+    # Context summary reports assigned_order_ids accurately
+    summary = client.get("/api/v1/lab/ai/context-summary", headers=_auth_headers(tech))
+    assert summary.status_code == status.HTTP_200_OK
+    assert order.id in summary.json()["assigned_order_ids"]
+
+    # Context retrieval includes critical panic values without AttributeError
+    ctx = context_retrieval_service.get_lab_context(db_session, tech, "Fasting Blood Glucose")
+    assert "error" not in ctx
+    assert len(ctx["critical_panic_alerts"]) == 1
+    assert ctx["critical_panic_alerts"][0]["reference"] == "70 - 99"
+    assert any(t["test_code"] == "GLU-FAST-01" for t in ctx["catalog_tests"])
+
+    # Floating /ai-assistant/chat receives non-PHI catalog tests even with no RAG chunks
+    monkeypatch.setattr(rag_service, "retrieve", lambda *args, **kwargs: [])
+    captured = {}
+
+    def fake_gen(*, system_prompt, user_prompt, response_mime_type):
+        captured["user"] = user_prompt
+        return "Fasting Blood Glucose (GLU-FAST-01) requires 8-12 hours fasting."
+
+    monkeypatch.setattr(ai_client, "generate_grounded_completion", fake_gen)
+    res = client.post(
+        "/api/v1/ai-assistant/chat",
+        headers=_auth_headers(tech),
+        json={"message": "Explain Fasting Blood Glucose prep instructions"},
+    )
+    assert res.status_code == status.HTTP_200_OK
+    assert "GLU-FAST-01" in captured["user"]

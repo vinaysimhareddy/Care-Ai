@@ -53,8 +53,9 @@ _PRESCRIPTION_QUEUE_INTENT = re.compile(
 )
 
 _INVENTORY_INTENT = re.compile(
-    r"\b(inventory|stock|available|availability|quantity|reorder|low\s+stock|"
-    r"storage|store|shelf|formulary|require\s+prescription|otc)\b",
+    r"\b(inventory|stock|in\s+stock|available|availability|quantity|reorder|low\s+stock|"
+    r"storage|store|shelf|formulary|require\s+prescription|otc|"
+    r"(?:list|all|what|available)\s+(?:medicines|medications|drugs))\b",
     flags=re.IGNORECASE,
 )
 
@@ -355,6 +356,7 @@ class PharmacyAIAssistantService:
             )
             return PharmacyAIContextSummary(
                 assigned_prescriptions_count=len(assigned_rx),
+                assigned_prescription_ids=[rx.id for rx in assigned_rx],
                 awaiting_review_count=awaiting_review,
                 ready_for_dispensing_count=ready_for_dispensing,
                 inventory_items_count=inventory_count,

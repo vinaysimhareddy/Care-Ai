@@ -65,6 +65,7 @@ class LabAIContextSummary(BaseModel):
     """Authorized operational & RAG availability summary for Lab Technician panel."""
 
     assigned_orders_count: int = 0
+    assigned_order_ids: List[int] = []
     pending_collection_count: int = 0
     awaiting_verification_count: int = 0
     critical_alerts_count: int = 0

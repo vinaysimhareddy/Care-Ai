@@ -370,9 +370,11 @@ class ContextRetrievalService:
     # -------------------------------------------------------------------------
     # 4. LABORATORY TECHNICIAN CONTEXT (SPECIMEN & TESTING WORKFLOW)
     # -------------------------------------------------------------------------
-    def get_lab_context(self, db: Session, user: User) -> Dict[str, Any]:
-        """Retrieve diagnostic specimen queue, testing workload, and critical panic alerts."""
+    def get_lab_context(self, db: Session, user: User, message: str = "") -> Dict[str, Any]:
+        """Retrieve diagnostic specimen queue, testing workload, critical alerts, and non-PHI catalog tests."""
         try:
+            from app.services.lab_ai_assistant_service import LabAIAssistantService
+
             scope = assignment_service.get_lab_assignment_scope(db, user)
             collect_ids = [
                 target_id for target_id, purposes in scope.items()
@@ -455,12 +457,27 @@ class ContextRetrievalService:
             )
             formatted_panics = []
             for pr in panic_results:
+                val_repr = (
+                    f"{pr.numeric_value} {pr.unit or ''}".strip()
+                    if pr.numeric_value is not None
+                    else (pr.text_value or "Critical Value")
+                )
                 formatted_panics.append({
                     "id": pr.id,
-                    "value": pr.result_value,
+                    "test_name": pr.test_name,
+                    "value": val_repr,
                     "flag": pr.result_flag.value,
-                    "reference": pr.reference_interval,
+                    "reference": pr.reference_range,
                 })
+
+            matched_tests = (
+                LabAIAssistantService._match_catalog_tests(db, message)
+                if message and message.strip()
+                else []
+            )
+            formatted_catalog = [
+                LabAIAssistantService._serialize_catalog_test(t) for t in matched_tests
+            ]
 
             return {
                 "total_orders": total_orders,
@@ -468,6 +485,7 @@ class ContextRetrievalService:
                 "samples_pending_collection": formatted_pending_samples,
                 "results_awaiting_verification": formatted_verification,
                 "critical_panic_alerts": formatted_panics,
+                "catalog_tests": formatted_catalog,
             }
         except Exception as err:
             logger.error("Error compiling lab context (%s).", type(err).__name__)
@@ -476,9 +494,11 @@ class ContextRetrievalService:
     # -------------------------------------------------------------------------
     # 5. PHARMACY STAFF CONTEXT (DISPENSING & REVIEW QUEUE)
     # -------------------------------------------------------------------------
-    def get_pharmacy_context(self, db: Session, user: User) -> Dict[str, Any]:
-        """Retrieve active dispensary queue, prescriptions awaiting pharmacist review, and dispensing load."""
+    def get_pharmacy_context(self, db: Session, user: User, message: str = "") -> Dict[str, Any]:
+        """Retrieve active dispensary queue, prescriptions awaiting review, and live medicine inventory."""
         try:
+            from app.services.pharmacy_ai_assistant_service import PharmacyAIAssistantService
+
             scope = assignment_service.get_pharmacy_assignment_scope(db, user)
             review_ids = [
                 target_id for target_id, purposes in scope.items()
@@ -545,11 +565,25 @@ class ContextRetrievalService:
                 rx_counts[s.value] = cnt
                 total_rx += cnt
 
+            matched_inventory = []
+            if message and message.strip():
+                try:
+                    matched_inventory = PharmacyAIAssistantService._match_inventory_items(
+                        db, message
+                    )
+                except Exception:
+                    matched_inventory = []
+            formatted_inventory = [
+                PharmacyAIAssistantService._serialize_inventory_item(item)
+                for item in matched_inventory
+            ]
+
             return {
                 "total_prescriptions": total_rx,
                 "status_breakdown": rx_counts,
                 "awaiting_review_queue": formatted_pending,
                 "ready_for_dispensing_queue": formatted_ready,
+                "inventory_items": formatted_inventory,
             }
         except Exception as err:
             logger.error("Error compiling pharmacy context (%s).", type(err).__name__)
@@ -596,8 +630,12 @@ def get_context_for_role(db: Session, user: User, message: str = "") -> str:
             sort_keys=True,
         )
     elif user.role == UserRole.LAB_TECHNICIAN:
-        ctx = context_retrieval_service.get_lab_context(db, user)
-        if "error" in ctx or not ctx.get("total_orders"):
+        ctx = context_retrieval_service.get_lab_context(db, user, message=message)
+        if "error" in ctx:
+            return ""
+        has_orders = bool(ctx.get("total_orders"))
+        catalog_tests = ctx.get("catalog_tests", [])
+        if not has_orders and not catalog_tests:
             return ""
         return "LAB_ASSIGNED_OPERATIONAL_CONTEXT:\n" + json.dumps(
             {
@@ -606,12 +644,18 @@ def get_context_for_role(db: Session, user: User, message: str = "") -> str:
                 "samples_pending_collection": len(ctx.get("samples_pending_collection", [])),
                 "results_awaiting_verification": len(ctx.get("results_awaiting_verification", [])),
                 "critical_alert_count": len(ctx.get("critical_panic_alerts", [])),
+                "lab_test_catalog": catalog_tests,
             },
+            ensure_ascii=False,
             sort_keys=True,
         )
     elif user.role == UserRole.PHARMACY_STAFF:
-        ctx = context_retrieval_service.get_pharmacy_context(db, user)
-        if "error" in ctx or not ctx.get("total_prescriptions"):
+        ctx = context_retrieval_service.get_pharmacy_context(db, user, message=message)
+        if "error" in ctx:
+            return ""
+        has_rx = bool(ctx.get("total_prescriptions"))
+        inventory_items = ctx.get("inventory_items", [])
+        if not has_rx and not inventory_items:
             return ""
         return "PHARMACY_ASSIGNED_OPERATIONAL_CONTEXT:\n" + json.dumps(
             {
@@ -619,7 +663,9 @@ def get_context_for_role(db: Session, user: User, message: str = "") -> str:
                 "status_breakdown": ctx.get("status_breakdown", {}),
                 "awaiting_review": len(ctx.get("awaiting_review_queue", [])),
                 "ready_for_dispensing": len(ctx.get("ready_for_dispensing_queue", [])),
+                "pharmacy_inventory": inventory_items,
             },
+            ensure_ascii=False,
             sort_keys=True,
         )
     return ""
