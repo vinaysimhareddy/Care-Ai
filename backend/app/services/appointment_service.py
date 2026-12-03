@@ -78,21 +78,26 @@ class AppointmentService:
         end_time = appointment_in.scheduled_end
 
         # Check for scheduling in the past
-        now_utc = datetime.now(timezone.utc)
-        start_compare = (
-            start_time.replace(tzinfo=timezone.utc)
-            if start_time.tzinfo is None
-            else start_time
-        )
-        if start_compare < now_utc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot schedule an appointment in the past.",
-            )
+        if start_time.tzinfo is None:
+            if start_time < datetime.now():
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cannot schedule an appointment in the past.",
+                )
+        else:
+            if start_time < datetime.now(timezone.utc):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cannot schedule an appointment in the past.",
+                )
+
+        # Normalize to naive wall-clock for consistent DB comparison
+        start_naive = start_time.replace(tzinfo=None)
+        end_naive = end_time.replace(tzinfo=None)
 
         # Check if doctor marked this date as unavailable (leave, holiday)
         from app.models.availability import DoctorAvailability, DoctorUnavailableDate
-        appt_date = start_time.date()
+        appt_date = start_naive.date()
         is_unavailable_date = (
             db.query(DoctorUnavailableDate)
             .filter(
@@ -108,6 +113,15 @@ class AppointmentService:
             )
 
         # Check if requested time falls within active weekly availability schedule (if configured)
+        has_any_schedule = (
+            db.query(DoctorAvailability.id)
+            .filter(
+                DoctorAvailability.doctor_id == doctor_profile.id,
+                DoctorAvailability.is_active == True,
+            )
+            .first()
+            is not None
+        )
         day_of_week = appt_date.weekday()
         schedules = (
             db.query(DoctorAvailability)
@@ -118,17 +132,28 @@ class AppointmentService:
             )
             .all()
         )
+        if has_any_schedule and not schedules:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The doctor is not available on this day of the week. Please choose an available calendar date.",
+            )
         if schedules:
-            appt_time = start_time.time()
-            appt_end_time = end_time.time()
+            appt_time = start_naive.time()
+            appt_end_time = end_naive.time()
             within_schedule = any(
-                sched.start_time <= appt_time and sched.end_time >= appt_end_time
+                start_naive.date() == end_naive.date()
+                and sched.start_time <= appt_time
+                and sched.end_time >= appt_end_time
                 for sched in schedules
             )
             if not within_schedule:
+                windows_str = ", ".join(
+                    f"{s.start_time.strftime('%H:%M')}-{s.end_time.strftime('%H:%M')}"
+                    for s in schedules
+                )
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Requested appointment time falls outside the doctor's scheduled availability hours for this day.",
+                    detail=f"Requested appointment time falls outside the doctor's scheduled availability hours for this day ({windows_str}).",
                 )
 
         # Prevent double-booking for the doctor
@@ -138,23 +163,23 @@ class AppointmentService:
             .filter(
                 Appointment.doctor_id == doctor_profile.id,
                 Appointment.status.in_([AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED]),
-                Appointment.scheduled_start < end_time,
-                Appointment.scheduled_end > start_time,
+                Appointment.scheduled_start < end_naive,
+                Appointment.scheduled_end > start_naive,
             )
             .first()
         )
         if overlap:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="The doctor already has a scheduled or pending appointment during this time window. Please select another time slot.",
+                detail="The doctor already has a scheduled or pending appointment for another patient during this time window. Please select another time slot.",
             )
 
         # Create appointment record
         appointment = Appointment(
             patient_id=patient_profile.id,
             doctor_id=doctor_profile.id,
-            scheduled_start=start_time,
-            scheduled_end=end_time,
+            scheduled_start=start_naive,
+            scheduled_end=end_naive,
             status=AppointmentStatus.PENDING,
             reason_for_visit=appointment_in.reason_for_visit or appointment_in.reason,
             reason=appointment_in.reason or appointment_in.reason_for_visit,

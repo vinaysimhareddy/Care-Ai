@@ -397,6 +397,12 @@ class AIAssistantService:
                 label += f". {item.citation}"
                 cited_sources.append(label)
             if cited_sources:
+                assistant_response_text = re.sub(
+                    r"\n+(?:\*\*|#+\s*)?sources:?\*?\*?\s*\n(?:\s*[-*]?\s*\[S\d+\][^\n]*(?:\n|$))+\s*$",
+                    "",
+                    assistant_response_text,
+                    flags=re.IGNORECASE,
+                ).rstrip()
                 assistant_response_text += "\n\nSources:\n" + "\n".join(cited_sources)
 
         if (settings.RAG_ENABLE_CLAIM_VERIFICATION or settings.ENABLE_PG_HC_RAG) and not crag_meta.get("crag_should_abstain"):

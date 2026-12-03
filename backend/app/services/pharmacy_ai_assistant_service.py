@@ -55,9 +55,9 @@ _PRESCRIPTION_QUEUE_INTENT = re.compile(
 )
 
 _INVENTORY_INTENT = re.compile(
-    r"\b(inventory|stock|in\s+stock|available|availability|quantity|reorder|low\s+stock|"
+    r"\b(inventory|stock|in\s+stock|out\s+of\s+stock|outof\s+stock|available|availability|quantity|reorder|low\s+stock|"
     r"storage|store|shelf|formulary|require\s+prescription|otc|"
-    r"(?:list|all|what|available)\s+(?:medicines|medications|drugs))\b",
+    r"(?:list|all|what|which|available|how\s+many|total|number\s+of)\s+(?:medicines|medications|drugs|tablets|items))\b",
     flags=re.IGNORECASE,
 )
 
@@ -261,7 +261,7 @@ class PharmacyAIAssistantService:
             or (item.generic_name and item.generic_name.lower() in lower_msg)
             for item in active_items
         ):
-            return active_items[:12]
+            return active_items[:25]
 
         raw_tokens = re.findall(r"[a-z0-9-]{2,}", lower_msg)
         keywords = [tok for tok in raw_tokens if tok not in _STOPWORDS]

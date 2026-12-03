@@ -22,6 +22,24 @@ export const doctorService = {
   },
 
   /**
+   * Fetch multi-day calendar availability, leaves, and open/booked slots for a doctor.
+   */
+  async getAvailabilityCalendar(doctorId, startDate = null, days = 28) {
+    const params = new URLSearchParams({ days: String(days) });
+    if (startDate) params.set('start_date', startDate);
+    return await api.get(`/doctors/${doctorId}/availability-calendar?${params.toString()}`);
+  },
+
+  /**
+   * Retrieve authenticated doctor's multi-day calendar schedule.
+   */
+  async getMyAvailabilityCalendar(startDate = null, days = 28) {
+    const params = new URLSearchParams({ days: String(days) });
+    if (startDate) params.set('start_date', startDate);
+    return await api.get(`/doctors/availability/my-calendar?${params.toString()}`);
+  },
+
+  /**
    * Retrieve authenticated doctor's profile.
    */
   async getMyProfile() {
@@ -75,6 +93,13 @@ export const doctorService = {
    */
   async addUnavailableDate(data) {
     return await api.post('/doctors/unavailable-dates', data);
+  },
+
+  /**
+   * Remove an unavailable / absence date entry.
+   */
+  async deleteUnavailableDate(unavailableId) {
+    return await api.delete(`/doctors/unavailable-dates/${unavailableId}`);
   },
 
   /**

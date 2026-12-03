@@ -59,7 +59,10 @@ _QUEUE_INTENT_PATTERN = re.compile(
 )
 
 _CATALOG_INTENT_PATTERN = re.compile(
-    r"\b(catalog|available\s+tests|list\s+(?:of\s+)?tests|all\s+tests|what\s+tests|test\s+directory|turnaround)\b",
+    r"\b(catalog|available\s+tests|list\s+(?:of\s+)?tests|all\s+tests|what\s+tests|"
+    r"which\s+tests|how\s+many\s+(?:lab\s+|diagnostic\s+)?tests|"
+    r"(?:total|number\s+of|count\s+of)\s+(?:lab\s+|diagnostic\s+)?tests|"
+    r"tests\s+(?:are\s+)?(?:there|available|offered)|test\s+directory|test\s+menu|turnaround)\b",
     flags=re.IGNORECASE,
 )
 
@@ -259,7 +262,7 @@ class LabAIAssistantService:
 
         lower_msg = message.lower()
         if _CATALOG_INTENT_PATTERN.search(message):
-            return active_tests[:10]
+            return active_tests[:25]
 
         raw_tokens = re.findall(r"[a-z0-9-]{2,}", lower_msg)
         keywords = [tok for tok in raw_tokens if tok not in _STOPWORDS]
@@ -529,6 +532,12 @@ class LabAIAssistantService:
             matched_tests = self._match_catalog_tests(db, request.message)
             serialized_catalog = [self._serialize_catalog_test(t) for t in matched_tests]
             catalog_codes = [t.test_code for t in matched_tests]
+            active_catalog_count = (
+                db.query(func.count(LabTest.id))
+                .filter(LabTest.is_active.is_(True))
+                .scalar()
+                or 0
+            )
 
             prior_messages = (
                 db.query(AIMessage)
@@ -540,11 +549,14 @@ class LabAIAssistantService:
             prior_messages.sort(key=lambda m: m.created_at)
 
             is_queue_inquiry = bool(_QUEUE_INTENT_PATTERN.search(request.message))
+            is_catalog_inquiry = bool(_CATALOG_INTENT_PATTERN.search(request.message))
             has_order_context = bool(serialized_orders) and (request.order_id is not None or is_queue_inquiry)
-            has_catalog_context = bool(serialized_catalog)
+            has_catalog_context = bool(serialized_catalog) or is_catalog_inquiry
             lab_sql_snapshot = json.dumps(
                 {
+                    "assigned_orders_total": len(assigned_orders),
                     "assigned_orders": serialized_orders if (has_order_context or request.order_id is not None) else [],
+                    "active_catalog_tests_count": active_catalog_count,
                     "lab_test_catalog": serialized_catalog,
                 },
                 default=str,
@@ -644,6 +656,7 @@ class LabAIAssistantService:
         live_payload: Dict[str, Any] = {
             "assigned_orders_total": len(assigned_orders),
             "assigned_orders": serialized_orders if (has_order_context or request.order_id is not None) else [],
+            "active_catalog_tests_count": active_catalog_count,
             "lab_test_catalog": serialized_catalog,
         }
 

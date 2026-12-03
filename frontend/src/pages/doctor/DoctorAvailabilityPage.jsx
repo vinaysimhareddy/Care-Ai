@@ -28,9 +28,18 @@ const DAYS = [
   { id: 6, name: 'Sunday' },
 ];
 
+function toLocalDateStr(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function DoctorAvailabilityPage() {
   const [availabilities, setAvailabilities] = useState([]);
   const [unavailableDates, setUnavailableDates] = useState([]);
+  const [calendarDays, setCalendarDays] = useState([]);
+  const [selectedCalDate, setSelectedCalDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [actionMessage, setActionMessage] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
@@ -56,12 +65,21 @@ export function DoctorAvailabilityPage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [availData, leaveData] = await Promise.all([
+      const todayStr = toLocalDateStr(new Date());
+      const [availData, leaveData, calData] = await Promise.all([
         doctorService.getMyAvailability().catch(() => []),
         doctorService.getMyUnavailableDates().catch(() => []),
+        doctorService.getMyAvailabilityCalendar(todayStr, 28).catch(() => null),
       ]);
       setAvailabilities(availData || []);
       setUnavailableDates(leaveData || []);
+      const daysList = calData?.calendar_days || [];
+      setCalendarDays(daysList);
+      setSelectedCalDate((prev) => {
+        if (prev && daysList.some((d) => d.date === prev)) return prev;
+        const firstWorking = daysList.find((d) => d.is_working_day);
+        return firstWorking ? firstWorking.date : (daysList[0]?.date || '');
+      });
     } catch (err) {
       console.error('Failed to load doctor schedule:', err);
       setErrorMessage('Failed to load schedule data.');
@@ -150,6 +168,23 @@ export function DoctorAvailabilityPage() {
     ...day,
     schedules: availabilities.filter((a) => a.day_of_week === day.id),
   }));
+
+  const activeCalendarDay = calendarDays.find((d) => d.date === selectedCalDate) || null;
+
+  const handleQuickBlockDate = async (dateStr) => {
+    try {
+      setErrorMessage(null);
+      setActionMessage(null);
+      await doctorService.addUnavailableDate({
+        unavailable_date: dateStr,
+        reason: 'Blocked via schedule calendar',
+      });
+      setActionMessage(`Blocked ${dateStr} on your calendar.`);
+      loadData();
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to block calendar date.');
+    }
+  };
 
   return (
     <div className="animate-fade-in" style={{ maxWidth: '1080px', margin: '0 auto', paddingBottom: '3rem' }}>
@@ -295,6 +330,142 @@ export function DoctorAvailabilityPage() {
                   </div>
                 ))}
               </div>
+            )}
+          </Card>
+
+          {/* 28-Day Calendar Schedule Preview */}
+          <Card
+            title="Upcoming Consultation Calendar (Next 28 Days)"
+            subtitle="Exact calendar dates showing your available timings, blocked leaves, and booked patient slots"
+          >
+            {calendarDays.length === 0 ? (
+              <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--secondary-500)', fontSize: '0.875rem' }}>
+                Add weekly consultation hours above to populate your calendar dates.
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.875rem', fontSize: '0.75rem' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#0f766e', fontWeight: 600 }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#ccfbf1', border: '1px solid #14b8a6' }} /> Available
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#1d4ed8', fontWeight: 600 }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#dbeafe', border: '1px solid #3b82f6' }} /> Has Bookings
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#9f1239', fontWeight: 600 }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#ffe4e6', border: '1px solid #f43f5e' }} /> Blocked / Leave
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: 'var(--secondary-500)', fontWeight: 600 }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#f1f5f9', border: '1px solid #cbd5e1' }} /> Off Day
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '0.5rem', marginBottom: '1rem' }}>
+                  {calendarDays.map((day) => {
+                    const isSelected = day.date === selectedCalDate;
+                    const dateObj = new Date(`${day.date}T00:00:00`);
+                    const dateLabel = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                    const shortDay = day.day_name.slice(0, 3);
+
+                    let bg = '#f8fafc';
+                    let borderColor = 'var(--secondary-200)';
+                    let textColor = 'var(--secondary-500)';
+                    if (day.is_unavailable_date) {
+                      bg = '#fff1f2';
+                      borderColor = '#fecdd3';
+                      textColor = '#9f1239';
+                    } else if (day.is_working_day) {
+                      bg = day.booked_count > 0 ? '#eff6ff' : '#f0fdfa';
+                      borderColor = day.booked_count > 0 ? '#93c5fd' : '#5eead4';
+                      textColor = day.booked_count > 0 ? '#1e40af' : '#115e59';
+                    }
+
+                    return (
+                      <button
+                        key={day.date}
+                        type="button"
+                        onClick={() => setSelectedCalDate(day.date)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '0.55rem 0.65rem',
+                          borderRadius: '8px',
+                          background: bg,
+                          border: isSelected ? '2px solid var(--primary-700)' : `1px solid ${borderColor}`,
+                          color: textColor,
+                          cursor: 'pointer',
+                          boxShadow: isSelected ? '0 0 0 2px rgba(13, 148, 136, 0.15)' : 'none',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700, fontSize: '0.8125rem' }}>
+                          <span>{dateLabel}</span>
+                          <span style={{ fontSize: '0.7rem', opacity: 0.85 }}>{shortDay}</span>
+                        </div>
+                        <div style={{ fontSize: '0.6875rem', marginTop: '0.2rem', fontWeight: 600 }}>
+                          {day.is_unavailable_date
+                            ? 'Leave / Blocked'
+                            : day.is_working_day
+                              ? `${day.available_count} open${day.booked_count > 0 ? ` • ${day.booked_count} booked` : ''}`
+                              : 'Off'}
+                        </div>
+                        {day.windows?.length > 0 && !day.is_unavailable_date && (
+                          <div style={{ fontSize: '0.625rem', opacity: 0.85, marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {day.windows.map((w) => w.replace(/\s*\(\d+m\)/, '')).join(', ')}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeCalendarDay && (
+                  <div style={{ background: '#f8fafc', border: '1px solid var(--secondary-200)', borderRadius: 'var(--radius-md)', padding: '1rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                      <div>
+                        <strong style={{ fontSize: '0.9375rem', color: 'var(--secondary-900)' }}>
+                          {activeCalendarDay.day_name}, {formatDate(`${activeCalendarDay.date}T00:00:00`)}
+                        </strong>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--secondary-600)' }}>
+                          {activeCalendarDay.is_unavailable_date
+                            ? `Blocked: ${activeCalendarDay.unavailable_reason || 'Unavailable'}`
+                            : activeCalendarDay.windows?.length > 0
+                              ? `Consultation Windows: ${activeCalendarDay.windows.join(' | ')}`
+                              : 'No consultation schedule configured for this weekday.'}
+                        </div>
+                      </div>
+                      {activeCalendarDay.is_working_day && !activeCalendarDay.is_unavailable_date && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          style={{ padding: '0.35rem 0.7rem', fontSize: '0.75rem', borderColor: '#fda4af', color: '#be123c' }}
+                          onClick={() => handleQuickBlockDate(activeCalendarDay.date)}
+                        >
+                          Block This Date
+                        </Button>
+                      )}
+                    </div>
+
+                    {activeCalendarDay.slots?.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                        {activeCalendarDay.slots.map((slot) => (
+                          <span
+                            key={slot.time}
+                            style={{
+                              padding: '0.3rem 0.55rem',
+                              borderRadius: '6px',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              background: slot.booked ? '#ffe4e6' : '#ffffff',
+                              border: `1px solid ${slot.booked ? '#fda4af' : 'var(--primary-300)'}`,
+                              color: slot.booked ? '#9f1239' : 'var(--primary-800)',
+                            }}
+                          >
+                            {slot.time}–{slot.end_time} {slot.booked ? '(Booked)' : '(Open)'}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </Card>
         </div>

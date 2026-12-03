@@ -436,3 +436,62 @@ def test_lab_floating_assistant_uses_catalog_and_handles_critical_panic_results(
     )
     assert res.status_code == status.HTTP_200_OK
     assert "GLU-FAST-01" in captured["user"]
+
+
+def test_lab_ai_handles_catalog_count_and_pending_sample_queries(
+    client: TestClient, db_session: Session, monkeypatch
+):
+    from app.services.ai.context_retrieval import context_retrieval_service
+
+    admin = _make_user(db_session, "labcount-admin@test.local", UserRole.ADMIN, "Admin")
+    tech = _make_user(db_session, "labcount-tech@test.local", UserRole.LAB_TECHNICIAN, "Tech Count")
+    doctor = _make_user(db_session, "labcount-doc@test.local", UserRole.DOCTOR, "Doc")
+    patient = _make_user(db_session, "labcount-pat@test.local", UserRole.PATIENT, "Pat")
+    _test, order = _seed_lab_order(db_session, doctor, patient)
+
+    assignment = LabAssignment(
+        lab_order_id=order.id,
+        assignee_user_id=tech.id,
+        granted_by_user_id=admin.id,
+        purpose=LabAssignmentPurpose.COLLECT_SAMPLE,
+        status=AssignmentStatus.ACTIVE,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+    )
+    db_session.add(assignment)
+    db_session.commit()
+
+    monkeypatch.setattr(rag_service, "retrieve", lambda *args, **kwargs: [])
+    captured_prompts = []
+
+    def fake_gen(*, system_prompt, user_prompt, response_mime_type):
+        captured_prompts.append(user_prompt)
+        return "Grounded response."
+
+    monkeypatch.setattr(ai_client, "generate_grounded_completion", fake_gen)
+
+    # 1. "how many tests are there" via dedicated /lab/ai/chat must include active_catalog_tests_count and GLU-FAST-01
+    r1 = client.post(
+        "/api/v1/lab/ai/chat",
+        headers=_auth_headers(tech),
+        json={"message": "how many tests are there"},
+    )
+    assert r1.status_code == status.HTTP_200_OK
+    assert r1.json()["evidence_sufficient"] is True
+    assert "GLU-FAST-01" in r1.json()["catalog_tests_referenced"]
+    assert '"active_catalog_tests_count": 1' in captured_prompts[-1]
+
+    # 2. "how many samples are still pending state" via floating /ai-assistant/chat must include pending order details
+    r2 = client.post(
+        "/api/v1/ai-assistant/chat",
+        headers=_auth_headers(tech),
+        json={"message": "how many samples are still pending state"},
+    )
+    assert r2.status_code == status.HTTP_200_OK
+    assert "samples_pending_collection" in captured_prompts[-1]
+    assert "pending_sample_orders" in captured_prompts[-1]
+    assert "1" in captured_prompts[-1]
+
+    # 3. Context retrieval directly reports active_catalog_tests_count
+    ctx = context_retrieval_service.get_lab_context(db_session, tech, "how many tests are there")
+    assert ctx["active_catalog_tests_count"] == 1
+    assert len(ctx["catalog_tests"]) == 1

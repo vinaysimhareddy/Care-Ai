@@ -441,3 +441,94 @@ def test_doctor_manage_unavailable_dates(client: TestClient, db_session: Session
     # 3. Delete
     del_res = client.delete(f"/api/v1/doctors/unavailable-dates/{entry_id}", headers=get_token_header(doctor))
     assert del_res.status_code == 204
+
+
+def test_availability_calendar_and_booked_slot_visibility_and_off_day_rejection(
+    client: TestClient, db_session: Session
+):
+    doc = create_user_with_role(db_session, "avail_cal_doc@example.com", UserRole.DOCTOR, "Dr. Cal")
+    pat1 = create_user_with_role(db_session, "avail_cal_pat1@example.com", UserRole.PATIENT, "Pat Cal 1")
+    pat2 = create_user_with_role(db_session, "avail_cal_pat2@example.com", UserRole.PATIENT, "Pat Cal 2")
+    doc_prof = db_session.query(DoctorProfile).filter(DoctorProfile.user_id == doc.id).first()
+
+    # Configure only one future weekday (3 days from now: 13:30 - 15:00, 30m slots -> 13:30, 14:00, 14:30)
+    work_date = date.today() + timedelta(days=3)
+    off_date = date.today() + timedelta(days=4)
+    db_session.add(
+        DoctorAvailability(
+            doctor_id=doc_prof.id,
+            day_of_week=work_date.weekday(),
+            start_time=time(13, 30),
+            end_time=time(15, 0),
+            slot_duration_minutes=30,
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    # Pat 1 books 13:30 wall-clock slot
+    book_res = client.post(
+        "/api/v1/appointments",
+        json={
+            "doctor_id": doc_prof.id,
+            "scheduled_start": f"{work_date.isoformat()}T13:30:00",
+            "scheduled_end": f"{work_date.isoformat()}T14:00:00",
+            "reason": "Scheduled wall-clock consultation",
+        },
+        headers=get_token_header(pat1),
+    )
+    assert book_res.status_code == 201
+
+    # Slots endpoint marks 13:30 as booked while keeping 14:00 and 14:30 available
+    slots_res = client.get(f"/api/v1/doctors/{doc_prof.id}/available-slots?date={work_date.isoformat()}")
+    assert slots_res.status_code == 200
+    slots_data = slots_res.json()
+    assert slots_data["available_slots"] == ["14:00", "14:30"]
+    assert slots_data["booked_slots"] == ["13:30"]
+    slot_map = {s["time"]: s for s in slots_data["slots"]}
+    assert slot_map["13:30"]["booked"] is True
+    assert slot_map["13:30"]["status"] == "BOOKED"
+    assert slot_map["14:00"]["booked"] is False
+
+    # Pat 2 cannot double-book 13:30 (409) and cannot book on off_date (400)
+    dup_res = client.post(
+        "/api/v1/appointments",
+        json={
+            "doctor_id": doc_prof.id,
+            "scheduled_start": f"{work_date.isoformat()}T13:30:00",
+            "scheduled_end": f"{work_date.isoformat()}T14:00:00",
+            "reason": "Duplicate attempt",
+        },
+        headers=get_token_header(pat2),
+    )
+    assert dup_res.status_code == 409
+
+    off_res = client.post(
+        "/api/v1/appointments",
+        json={
+            "doctor_id": doc_prof.id,
+            "scheduled_start": f"{off_date.isoformat()}T13:30:00",
+            "scheduled_end": f"{off_date.isoformat()}T14:00:00",
+            "reason": "Off day attempt",
+        },
+        headers=get_token_header(pat2),
+    )
+    assert off_res.status_code == 400
+
+    # Calendar endpoint exposes both working day counts and doctor my-calendar
+    cal_res = client.get(
+        f"/api/v1/doctors/{doc_prof.id}/availability-calendar?start_date={work_date.isoformat()}&days=3"
+    )
+    assert cal_res.status_code == 200
+    cal_days = cal_res.json()["calendar_days"]
+    assert cal_days[0]["date"] == work_date.isoformat()
+    assert cal_days[0]["available_count"] == 2
+    assert cal_days[0]["booked_count"] == 1
+    assert cal_days[1]["is_working_day"] is False
+
+    my_cal = client.get(
+        f"/api/v1/doctors/availability/my-calendar?start_date={work_date.isoformat()}&days=2",
+        headers=get_token_header(doc),
+    )
+    assert my_cal.status_code == 200
+    assert len(my_cal.json()["calendar_days"]) == 2

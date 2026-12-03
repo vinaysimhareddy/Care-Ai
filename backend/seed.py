@@ -34,6 +34,13 @@ from app.models.lab import (
     SampleCondition,
     ResultFlag,
 )
+from app.models.assignment import (
+    AssignmentStatus,
+    LabAssignment,
+    LabAssignmentPurpose,
+    PharmacyAssignment,
+    PharmacyAssignmentPurpose,
+)
 from app.core.security import get_password_hash
 from app.core.storage import storage_service
 from app.services.dev_staff_provisioning import provision_dev_staff_accounts
@@ -1196,6 +1203,83 @@ def seed_database(db: Optional[Session] = None):
                     details={"message": "Diagnostic results verified and released to patient health record by P. Vinay."},
                 ))
                 print("  [OK] Lab Order #3 created (RELEASED to patient portal stage).")
+
+        # -------------------------------------------------------------
+        # 7b. SEED ACTIVE LAB & PHARMACY ASSIGNMENTS (IDEMPOTENT)
+        # -------------------------------------------------------------
+        print("\n--- 7b. Seeding Active Lab & Pharmacy Assignments ---")
+        grant_expiry = datetime.now(timezone.utc) + timedelta(days=7)
+        lab_staff_users = (
+            db.query(User)
+            .filter(User.role == UserRole.LAB_TECHNICIAN, User.is_active.is_(True), User.is_verified.is_(True))
+            .all()
+        )
+        all_lab_orders = db.query(LabOrder).filter(LabOrder.status != LabOrderStatus.CANCELLED).all()
+        lab_purpose_by_status = {
+            LabOrderStatus.ORDERED: [LabAssignmentPurpose.COLLECT_SAMPLE],
+            LabOrderStatus.SAMPLE_PENDING: [LabAssignmentPurpose.COLLECT_SAMPLE, LabAssignmentPurpose.PROCESS_ORDER],
+            LabOrderStatus.SAMPLE_COLLECTED: [LabAssignmentPurpose.PROCESS_ORDER],
+            LabOrderStatus.IN_PROGRESS: [LabAssignmentPurpose.ENTER_RESULTS],
+            LabOrderStatus.RESULTS_ENTERED: [LabAssignmentPurpose.VERIFY_RESULTS],
+            LabOrderStatus.VERIFIED: [LabAssignmentPurpose.RELEASE_RESULTS],
+            LabOrderStatus.RELEASED: [LabAssignmentPurpose.HISTORICAL_REVIEW],
+        }
+        lab_grants_created = 0
+        for l_user in lab_staff_users:
+            for l_order in all_lab_orders:
+                for purpose in lab_purpose_by_status.get(l_order.status, []):
+                    existing_la = db.query(LabAssignment).filter(
+                        LabAssignment.lab_order_id == l_order.id,
+                        LabAssignment.assignee_user_id == l_user.id,
+                        LabAssignment.purpose == purpose,
+                        LabAssignment.status == AssignmentStatus.ACTIVE,
+                    ).first()
+                    if not existing_la:
+                        db.add(LabAssignment(
+                            lab_order_id=l_order.id,
+                            assignee_user_id=l_user.id,
+                            granted_by_user_id=admin.id,
+                            purpose=purpose,
+                            status=AssignmentStatus.ACTIVE,
+                            expires_at=grant_expiry,
+                        ))
+                        lab_grants_created += 1
+        db.flush()
+
+        pharm_staff_users = (
+            db.query(User)
+            .filter(User.role == UserRole.PHARMACY_STAFF, User.is_active.is_(True), User.is_verified.is_(True))
+            .all()
+        )
+        all_rxs = db.query(Prescription).filter(Prescription.status != PrescriptionStatus.CANCELLED).all()
+        pharm_purpose_by_status = {
+            PrescriptionStatus.PRESCRIBED: [PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION],
+            PrescriptionStatus.UNDER_REVIEW: [PharmacyAssignmentPurpose.REVIEW_PRESCRIPTION],
+            PrescriptionStatus.READY: [PharmacyAssignmentPurpose.DISPENSE_PRESCRIPTION],
+            PrescriptionStatus.DISPENSED: [PharmacyAssignmentPurpose.HISTORICAL_REVIEW],
+        }
+        pharm_grants_created = 0
+        for p_user in pharm_staff_users:
+            for rx in all_rxs:
+                for purpose in pharm_purpose_by_status.get(rx.status, []):
+                    existing_pa = db.query(PharmacyAssignment).filter(
+                        PharmacyAssignment.prescription_id == rx.id,
+                        PharmacyAssignment.assignee_user_id == p_user.id,
+                        PharmacyAssignment.purpose == purpose,
+                        PharmacyAssignment.status == AssignmentStatus.ACTIVE,
+                    ).first()
+                    if not existing_pa:
+                        db.add(PharmacyAssignment(
+                            prescription_id=rx.id,
+                            assignee_user_id=p_user.id,
+                            granted_by_user_id=admin.id,
+                            purpose=purpose,
+                            status=AssignmentStatus.ACTIVE,
+                            expires_at=grant_expiry,
+                        ))
+                        pharm_grants_created += 1
+        db.flush()
+        print(f"  [OK] Active assignments ensured (lab_created={lab_grants_created}, pharmacy_created={pharm_grants_created}).")
 
         # -------------------------------------------------------------
         # 8. IN-APP NOTIFICATIONS ACROSS ALL 5 ROLES

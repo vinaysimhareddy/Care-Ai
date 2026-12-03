@@ -81,11 +81,54 @@ class DoctorUnavailableDateRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class DoctorSlotDetail(BaseModel):
+    """Individual appointment slot status for a specific date."""
+    time: str
+    end_time: str
+    duration_minutes: int
+    status: str  # "AVAILABLE" | "BOOKED"
+    booked: bool = False
+    message: Optional[str] = None
+
+
 class DoctorAvailableSlotsResponse(BaseModel):
-    """Dynamically calculated available appointment time slots for a doctor on a specific date."""
+    """Dynamically calculated available & booked appointment time slots for a doctor on a specific date."""
     doctor_id: int
     date: date
+    day_name: Optional[str] = None
     slot_duration_minutes: int
     available_slots: List[str]
+    booked_slots: List[str] = []
+    slots: List[DoctorSlotDetail] = []
+    windows: List[str] = []
+    is_unavailable_date: bool = False
+    unavailable_reason: Optional[str] = None
+    has_schedule_configured: bool = True
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DoctorCalendarDay(BaseModel):
+    """Single calendar date summary of doctor availability, leave, and bookings."""
+    date: date
+    day_of_week: int
+    day_name: str
+    is_working_day: bool
+    is_unavailable_date: bool = False
+    unavailable_reason: Optional[str] = None
+    windows: List[str] = []
+    slot_duration_minutes: int = 30
+    available_slots: List[str] = []
+    booked_slots: List[str] = []
+    slots: List[DoctorSlotDetail] = []
+    available_count: int = 0
+    booked_count: int = 0
+
+
+class DoctorAvailabilityCalendarResponse(BaseModel):
+    """Multi-day calendar schedule view for a doctor."""
+    doctor_id: int
+    start_date: date
+    days: int
+    weekly_schedule: List[DoctorAvailabilityRead] = []
+    calendar_days: List[DoctorCalendarDay] = []

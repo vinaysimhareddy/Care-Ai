@@ -10,6 +10,7 @@ import {
   Building,
   CheckCircle,
   AlertCircle,
+  Lock,
   X,
   Sparkles,
 } from 'lucide-react';
@@ -20,6 +21,21 @@ import useAuth from '../../hooks/useAuth';
 import doctorService from '../../services/doctorService';
 import appointmentService from '../../services/appointmentService';
 import { formatCurrency } from '../../utils/formatters';
+
+function toLocalDateStr(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addMinutesToTimeStr(timeStr, minutesToAdd) {
+  const [hh, mm] = timeStr.split(':').map(Number);
+  const total = hh * 60 + mm + minutesToAdd;
+  const endH = String(Math.floor(total / 60) % 24).padStart(2, '0');
+  const endM = String(total % 60).padStart(2, '0');
+  return `${endH}:${endM}:00`;
+}
 
 export function DoctorDirectoryPage() {
   const { isAuthenticated, isPatient } = useAuth();
@@ -34,6 +50,12 @@ export function DoctorDirectoryPage() {
   const [bookingDate, setBookingDate] = useState('');
   const [bookingTime, setBookingTime] = useState('');
   const [availableSlots, setAvailableSlots] = useState([]);
+  const [slotDetails, setSlotDetails] = useState([]);
+  const [slotDuration, setSlotDuration] = useState(30);
+  const [slotMetadata, setSlotMetadata] = useState(null);
+  const [calendarDays, setCalendarDays] = useState([]);
+  const [weeklySummary, setWeeklySummary] = useState([]);
+  const [loadingCalendar, setLoadingCalendar] = useState(false);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [reason, setReason] = useState('');
   const [patientNotes, setPatientNotes] = useState('');
@@ -71,14 +93,42 @@ export function DoctorDirectoryPage() {
       const res = await doctorService.getAvailableSlots(docId, dateStr);
       const slots = res.available_slots || [];
       setAvailableSlots(slots);
+      setSlotDetails(res.slots || []);
+      setSlotDuration(res.slot_duration_minutes || 30);
+      setSlotMetadata(res);
       if (slots.length > 0) {
-        setBookingTime(slots[0]); // Select first slot by default
+        setBookingTime(slots[0]); // Select first open slot by default
       }
     } catch (err) {
       console.error('Failed to load available slots:', err);
       setAvailableSlots([]);
+      setSlotDetails([]);
+      setSlotMetadata(null);
     } finally {
       setLoadingSlots(false);
+    }
+  };
+
+  const loadCalendar = async (docId) => {
+    try {
+      setLoadingCalendar(true);
+      const todayStr = toLocalDateStr(new Date());
+      const cal = await doctorService.getAvailabilityCalendar(docId, todayStr, 28);
+      const days = cal?.calendar_days || [];
+      setCalendarDays(days);
+      setWeeklySummary(cal?.weekly_schedule || []);
+      const firstBookable = days.find((d) => d.available_count > 0);
+      const fallbackDate = days[0]?.date || todayStr;
+      setBookingDate(firstBookable ? firstBookable.date : fallbackDate);
+    } catch (err) {
+      console.error('Failed to load availability calendar:', err);
+      setCalendarDays([]);
+      setWeeklySummary([]);
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      setBookingDate(toLocalDateStr(tomorrow));
+    } finally {
+      setLoadingCalendar(false);
     }
   };
 
@@ -99,14 +149,13 @@ export function DoctorDirectoryPage() {
     setSelectedDoctor(doc);
     setBookingError(null);
     setBookingSuccess(false);
-
-    // Default booking date to tomorrow
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowStr = tomorrow.toISOString().split('T')[0];
-    setBookingDate(tomorrowStr);
+    setAvailableSlots([]);
+    setSlotDetails([]);
+    setSlotMetadata(null);
+    setBookingTime('');
     setReason('');
     setPatientNotes('');
+    loadCalendar(doc.id);
   };
 
   const handleBookAppointment = async (e) => {
@@ -124,23 +173,29 @@ export function DoctorDirectoryPage() {
       setSubmitting(true);
       setBookingError(null);
 
-      // Combine date and time to ISO format safely
+      // Validate in local wall-clock time without UTC-shifting the selected slot
       const timeParts = bookingTime.split(':');
       const hours = parseInt(timeParts[0], 10) || 0;
       const minutes = parseInt(timeParts[1], 10) || 0;
       const [year, month, day] = bookingDate.split('-').map(Number);
-      const scheduledStart = new Date(year, month - 1, day, hours, minutes, 0);
+      const localCheck = new Date(year, month - 1, day, hours, minutes, 0);
 
-      if (isNaN(scheduledStart.getTime()) || scheduledStart <= new Date()) {
+      if (isNaN(localCheck.getTime()) || localCheck <= new Date()) {
         setBookingError('Consultation time must be valid and scheduled in the future.');
         setSubmitting(false);
         return;
       }
 
+      const activeSlotObj = slotDetails.find((s) => s.time === bookingTime);
+      const effectiveDuration = activeSlotObj?.duration_minutes || slotDuration || 30;
+      const hhmm = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
+      const scheduledStartWall = `${bookingDate}T${hhmm}`;
+      const scheduledEndWall = `${bookingDate}T${addMinutesToTimeStr(bookingTime, effectiveDuration)}`;
 
       await appointmentService.createAppointment({
         doctor_id: selectedDoctor.id,
-        scheduled_start: scheduledStart.toISOString(),
+        scheduled_start: scheduledStartWall,
+        scheduled_end: scheduledEndWall,
         reason: reason.trim(),
         patient_notes: patientNotes.trim() || undefined,
       });
@@ -152,6 +207,10 @@ export function DoctorDirectoryPage() {
     } catch (err) {
       console.error('Booking failed:', err);
       setBookingError(err.message || 'Failed to book appointment. Please choose another time slot.');
+      if (err.status === 409 && selectedDoctor && bookingDate) {
+        loadSlots(selectedDoctor.id, bookingDate);
+        loadCalendar(selectedDoctor.id);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -309,10 +368,11 @@ export function DoctorDirectoryPage() {
             style={{
               backgroundColor: '#ffffff',
               borderRadius: 'var(--radius-lg)',
-              maxWidth: '540px',
+              maxWidth: '640px',
               width: '100%',
+              maxHeight: '92vh',
+              overflowY: 'auto',
               boxShadow: 'var(--shadow-xl)',
-              overflow: 'hidden',
             }}
           >
             {/* Modal Header */}
@@ -385,31 +445,115 @@ export function DoctorDirectoryPage() {
                     </strong>
                   </div>
 
-                  {/* Date Picker */}
+                  {/* Doctor Weekly Availability Summary & Calendar Dates */}
                   <div className="form-group">
-                    <label className="form-label">Consultation Date *</label>
+                    <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Doctor Availability Calendar *</span>
+                      {loadingCalendar && <span style={{ fontSize: '0.75rem', color: 'var(--primary-600)' }}>Loading calendar...</span>}
+                    </label>
+
+                    {weeklySummary.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.65rem' }}>
+                        {weeklySummary.filter((w) => w.is_active).map((w) => (
+                          <span
+                            key={w.id}
+                            style={{
+                              fontSize: '0.7rem',
+                              fontWeight: 600,
+                              padding: '0.2rem 0.5rem',
+                              borderRadius: '6px',
+                              background: 'var(--primary-50)',
+                              color: 'var(--primary-800)',
+                              border: '1px solid var(--primary-200)',
+                            }}
+                          >
+                            {(w.day_name || '').slice(0, 3)}: {String(w.start_time).slice(0, 5)}–{String(w.end_time).slice(0, 5)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {calendarDays.length > 0 && (
+                      <div style={{ display: 'flex', gap: '0.45rem', overflowX: 'auto', paddingBottom: '0.5rem', marginBottom: '0.65rem' }}>
+                        {calendarDays.map((day) => {
+                          const isSelected = day.date === bookingDate;
+                          const dateObj = new Date(`${day.date}T00:00:00`);
+                          const dateNum = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                          const hasOpen = day.available_count > 0;
+                          const isFull = day.is_working_day && day.available_count === 0 && day.booked_count > 0;
+                          return (
+                            <button
+                              key={day.date}
+                              type="button"
+                              onClick={() => setBookingDate(day.date)}
+                              style={{
+                                minWidth: '84px',
+                                flexShrink: 0,
+                                padding: '0.45rem 0.5rem',
+                                borderRadius: '8px',
+                                textAlign: 'center',
+                                cursor: 'pointer',
+                                border: isSelected
+                                  ? '2px solid var(--primary-700)'
+                                  : `1px solid ${hasOpen ? '#5eead4' : isFull ? '#fecdd3' : 'var(--secondary-200)'}`,
+                                background: isSelected
+                                  ? 'var(--primary-50)'
+                                  : hasOpen
+                                    ? '#f0fdfa'
+                                    : isFull
+                                      ? '#fff1f2'
+                                      : '#f8fafc',
+                                color: day.is_unavailable_date || isFull
+                                  ? '#9f1239'
+                                  : hasOpen
+                                    ? '#115e59'
+                                    : 'var(--secondary-500)',
+                              }}
+                            >
+                              <div style={{ fontSize: '0.68rem', fontWeight: 700 }}>{day.day_name.slice(0, 3)}</div>
+                              <div style={{ fontSize: '0.8rem', fontWeight: 800 }}>{dateNum}</div>
+                              <div style={{ fontSize: '0.65rem', fontWeight: 600, marginTop: '2px' }}>
+                                {day.is_unavailable_date
+                                  ? 'Leave'
+                                  : hasOpen
+                                    ? `${day.available_count} open`
+                                    : isFull
+                                      ? 'All booked'
+                                      : 'Off'}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     <input
                       type="date"
                       className="form-input"
                       required
-                      min={new Date().toISOString().split('T')[0]}
+                      min={toLocalDateStr(new Date())}
                       value={bookingDate}
                       onChange={(e) => setBookingDate(e.target.value)}
                     />
                   </div>
 
-                  {/* Dynamic Available Time Slot Picker */}
+                  {/* Dynamic Available & Booked Time Slot Picker */}
                   <div className="form-group">
-                    <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span>Available Time Slots *</span>
+                    <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <span>Consultation Time Slots *</span>
                       {loadingSlots && <span style={{ fontSize: '0.75rem', color: 'var(--primary-600)' }}>Checking live slots...</span>}
                     </label>
+                    {slotMetadata?.windows?.length > 0 && !slotMetadata?.is_unavailable_date && (
+                      <div style={{ fontSize: '0.75rem', color: 'var(--secondary-600)', marginBottom: '0.5rem' }}>
+                        Doctor hours on {slotMetadata.day_name || bookingDate}: <strong>{slotMetadata.windows.join(' | ')}</strong>
+                      </div>
+                    )}
 
                     {loadingSlots ? (
                       <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.8125rem', color: 'var(--secondary-500)' }}>
                         Loading available slots for {bookingDate}...
                       </div>
-                    ) : availableSlots.length === 0 ? (
+                    ) : slotDetails.length === 0 && availableSlots.length === 0 ? (
                       <div
                         style={{
                           padding: '1rem',
@@ -421,35 +565,77 @@ export function DoctorDirectoryPage() {
                           textAlign: 'center',
                         }}
                       >
-                        ⚠️ No available consultation slots for this date (the doctor may be off, on leave, or fully booked). Please select another date.
+                        {slotMetadata?.is_unavailable_date
+                          ? `Doctor is unavailable on ${bookingDate} (${slotMetadata.unavailable_reason || 'Scheduled leave'}). Please choose another date.`
+                          : `No consultation hours are scheduled on ${slotMetadata?.day_name || bookingDate}. Please pick a highlighted available date from the calendar above.`}
                       </div>
                     ) : (
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.5rem', maxHeight: '180px', overflowY: 'auto', padding: '2px' }}>
-                        {availableSlots.map((slot) => (
-                          <button
-                            key={slot}
-                            type="button"
-                            onClick={() => setBookingTime(slot)}
+                      <>
+                        {availableSlots.length === 0 && (
+                          <div
                             style={{
-                              padding: '0.5rem',
-                              borderRadius: 'var(--radius-sm)',
-                              border: bookingTime === slot ? '2px solid var(--primary-600)' : '1px solid var(--secondary-200)',
-                              background: bookingTime === slot ? 'var(--primary-50)' : '#ffffff',
-                              color: bookingTime === slot ? 'var(--primary-800)' : 'var(--secondary-700)',
-                              fontWeight: bookingTime === slot ? 700 : 500,
-                              fontSize: '0.8125rem',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '4px',
+                              padding: '0.65rem 0.85rem',
+                              background: '#fff1f2',
+                              border: '1px solid #fecdd3',
+                              borderRadius: '8px',
+                              color: '#9f1239',
+                              fontSize: '0.8rem',
+                              marginBottom: '0.65rem',
                             }}
                           >
-                            <Clock size={12} />
-                            {slot}
-                          </button>
-                        ))}
-                      </div>
+                            All scheduled slots on {bookingDate} are already booked for other patients. Please select another date.
+                          </div>
+                        )}
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', maxHeight: '190px', overflowY: 'auto', padding: '2px' }}>
+                          {(slotDetails.length > 0 ? slotDetails : availableSlots.map((s) => ({ time: s, booked: false }))).map((slotObj) => {
+                            const isBooked = Boolean(slotObj.booked);
+                            const isPicked = !isBooked && bookingTime === slotObj.time;
+                            return (
+                              <button
+                                key={slotObj.time}
+                                type="button"
+                                disabled={isBooked}
+                                title={isBooked ? 'This time is already booked for another patient' : `Book ${slotObj.time}`}
+                                onClick={() => !isBooked && setBookingTime(slotObj.time)}
+                                style={{
+                                  padding: '0.5rem 0.45rem',
+                                  borderRadius: 'var(--radius-sm)',
+                                  border: isBooked
+                                    ? '1px solid #fecdd3'
+                                    : isPicked
+                                      ? '2px solid var(--primary-600)'
+                                      : '1px solid var(--secondary-200)',
+                                  background: isBooked ? '#fff1f2' : isPicked ? 'var(--primary-50)' : '#ffffff',
+                                  color: isBooked ? '#9f1239' : isPicked ? 'var(--primary-800)' : 'var(--secondary-700)',
+                                  fontWeight: isPicked ? 700 : 500,
+                                  fontSize: '0.8rem',
+                                  cursor: isBooked ? 'not-allowed' : 'pointer',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '2px',
+                                }}
+                              >
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                  {isBooked ? <Lock size={11} /> : <Clock size={12} />}
+                                  {slotObj.time}
+                                </span>
+                                {isBooked && (
+                                  <span style={{ fontSize: '0.65rem', fontWeight: 700 }}>
+                                    Booked
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {slotDetails.some((s) => s.booked) && (
+                          <div style={{ fontSize: '0.72rem', color: '#9f1239', marginTop: '0.4rem' }}>
+                            Slots marked <strong>Booked</strong> are already reserved for another patient.
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
 

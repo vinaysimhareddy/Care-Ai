@@ -478,6 +478,12 @@ class ContextRetrievalService:
             formatted_catalog = [
                 LabAIAssistantService._serialize_catalog_test(t) for t in matched_tests
             ]
+            active_catalog_count = (
+                db.query(func.count(LabTest.id))
+                .filter(LabTest.is_active.is_(True))
+                .scalar()
+                or 0
+            )
 
             return {
                 "total_orders": total_orders,
@@ -485,6 +491,7 @@ class ContextRetrievalService:
                 "samples_pending_collection": formatted_pending_samples,
                 "results_awaiting_verification": formatted_verification,
                 "critical_panic_alerts": formatted_panics,
+                "active_catalog_tests_count": active_catalog_count,
                 "catalog_tests": formatted_catalog,
             }
         except Exception as err:
@@ -630,39 +637,65 @@ def get_context_for_role(db: Session, user: User, message: str = "") -> str:
             sort_keys=True,
         )
     elif user.role == UserRole.LAB_TECHNICIAN:
+        from app.services.lab_ai_assistant_service import (
+            _CATALOG_INTENT_PATTERN,
+            _QUEUE_INTENT_PATTERN,
+        )
+
         ctx = context_retrieval_service.get_lab_context(db, user, message=message)
         if "error" in ctx:
             return ""
         has_orders = bool(ctx.get("total_orders"))
         catalog_tests = ctx.get("catalog_tests", [])
-        if not has_orders and not catalog_tests:
+        msg_text = message or ""
+        is_lab_operational_query = bool(
+            _QUEUE_INTENT_PATTERN.search(msg_text)
+            or _CATALOG_INTENT_PATTERN.search(msg_text)
+        )
+        if not has_orders and not catalog_tests and not is_lab_operational_query:
             return ""
         return "LAB_ASSIGNED_OPERATIONAL_CONTEXT:\n" + json.dumps(
             {
                 "total_orders": ctx.get("total_orders", 0),
                 "status_breakdown": ctx.get("status_breakdown", {}),
                 "samples_pending_collection": len(ctx.get("samples_pending_collection", [])),
+                "pending_sample_orders": ctx.get("samples_pending_collection", []),
                 "results_awaiting_verification": len(ctx.get("results_awaiting_verification", [])),
+                "verification_pending_orders": ctx.get("results_awaiting_verification", []),
                 "critical_alert_count": len(ctx.get("critical_panic_alerts", [])),
+                "critical_panic_alerts": ctx.get("critical_panic_alerts", []),
+                "active_catalog_tests_count": ctx.get("active_catalog_tests_count", 0),
                 "lab_test_catalog": catalog_tests,
             },
             ensure_ascii=False,
             sort_keys=True,
         )
     elif user.role == UserRole.PHARMACY_STAFF:
+        from app.services.pharmacy_ai_assistant_service import (
+            _INVENTORY_INTENT,
+            _PRESCRIPTION_QUEUE_INTENT,
+        )
+
         ctx = context_retrieval_service.get_pharmacy_context(db, user, message=message)
         if "error" in ctx:
             return ""
         has_rx = bool(ctx.get("total_prescriptions"))
         inventory_items = ctx.get("inventory_items", [])
-        if not has_rx and not inventory_items:
+        msg_text = message or ""
+        is_pharm_operational_query = bool(
+            _PRESCRIPTION_QUEUE_INTENT.search(msg_text)
+            or _INVENTORY_INTENT.search(msg_text)
+        )
+        if not has_rx and not inventory_items and not is_pharm_operational_query:
             return ""
         return "PHARMACY_ASSIGNED_OPERATIONAL_CONTEXT:\n" + json.dumps(
             {
                 "total_prescriptions": ctx.get("total_prescriptions", 0),
                 "status_breakdown": ctx.get("status_breakdown", {}),
                 "awaiting_review": len(ctx.get("awaiting_review_queue", [])),
+                "awaiting_review_orders": ctx.get("awaiting_review_queue", []),
                 "ready_for_dispensing": len(ctx.get("ready_for_dispensing_queue", [])),
+                "ready_for_dispensing_orders": ctx.get("ready_for_dispensing_queue", []),
                 "pharmacy_inventory": inventory_items,
             },
             ensure_ascii=False,

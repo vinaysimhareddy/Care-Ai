@@ -70,6 +70,7 @@ export function DoctorBookingAssistant({ requestText }) {
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [bookingDate, setBookingDate] = useState(initialDateString);
   const [availableSlots, setAvailableSlots] = useState([]);
+  const [slotDetails, setSlotDetails] = useState([]);
   const [slotDuration, setSlotDuration] = useState(30);
   const [selectedSlot, setSelectedSlot] = useState('');
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
@@ -115,17 +116,20 @@ export function DoctorBookingAssistant({ requestText }) {
     let active = true;
     setIsLoadingSlots(true);
     setAvailableSlots([]);
+    setSlotDetails([]);
     setSelectedSlot('');
     setError('');
     doctorService.getAvailableSlots(selectedDoctor.id, bookingDate)
       .then((data) => {
         if (!active) return;
         setAvailableSlots(data.available_slots || []);
+        setSlotDetails(data.slots || []);
         setSlotDuration(data.slot_duration_minutes || 30);
       })
       .catch((err) => {
         if (!active) return;
         setAvailableSlots([]);
+        setSlotDetails([]);
         setError(err.message || 'Live appointment slots could not be loaded.');
       })
       .finally(() => {
@@ -148,15 +152,15 @@ export function DoctorBookingAssistant({ requestText }) {
     if (!selectedDoctor || !selectedSlot || !reason.trim()) return;
     const [year, month, day] = bookingDate.split('-').map(Number);
     const [hours, minutes] = selectedSlot.split(':').map(Number);
-    // The existing slot API returns timezone-naive server-local date/time strings.
-    // Preserve those wall-clock values instead of shifting them by the browser's UTC offset.
-    const start = new Date(Date.UTC(year, month - 1, day, hours, minutes, 0));
-    const end = new Date(start.getTime() + slotDuration * 60_000);
-    if (Number.isNaN(start.getTime()) || start <= new Date()) {
+    const localStart = new Date(year, month - 1, day, hours, minutes, 0);
+    if (Number.isNaN(localStart.getTime()) || localStart <= new Date()) {
       setError('That time is no longer in the future. Refresh the live slots and choose another time.');
       setBookingStage('choose');
       return;
     }
+    // Preserve wall-clock values instead of shifting them by browser UTC offset.
+    const start = new Date(Date.UTC(year, month - 1, day, hours, minutes, 0));
+    const end = new Date(start.getTime() + slotDuration * 60_000);
 
     setIsSearching(true);
     setError('');
@@ -173,8 +177,14 @@ export function DoctorBookingAssistant({ requestText }) {
       setError(err.message || 'The appointment request could not be submitted. Refresh the live slots and try again.');
       if (err.status === 409) {
         doctorService.getAvailableSlots(selectedDoctor.id, bookingDate)
-          .then((data) => setAvailableSlots(data.available_slots || []))
-          .catch(() => setAvailableSlots([]));
+          .then((data) => {
+            setAvailableSlots(data.available_slots || []);
+            setSlotDetails(data.slots || []);
+          })
+          .catch(() => {
+            setAvailableSlots([]);
+            setSlotDetails([]);
+          });
         setSelectedSlot('');
         setBookingStage('choose');
       }
@@ -245,9 +255,34 @@ export function DoctorBookingAssistant({ requestText }) {
           </label>
           <div style={{ marginTop: '0.65rem', fontSize: '0.82rem' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}><Calendar size={14} /> Live available times</span>
-            {isLoadingSlots ? <p role="status">Checking current availability…</p> : availableSlots.length === 0 ? <p>No live slots are available on this date. Try another date.</p> : (
+            {isLoadingSlots ? <p role="status">Checking current availability…</p> : (slotDetails.length === 0 && availableSlots.length === 0) ? <p>No live slots are available on this date. Try another date.</p> : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.4rem' }}>
-                {availableSlots.map((slot) => <button key={slot} type="button" aria-pressed={selectedSlot === slot} onClick={() => { setSelectedSlot(slot); setBookingStage('choose'); }} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', padding: '0.4rem 0.55rem', border: `1px solid ${selectedSlot === slot ? 'var(--primary-700)' : 'var(--secondary-300)'}`, borderRadius: '7px', background: selectedSlot === slot ? 'var(--primary-50)' : '#fff', cursor: 'pointer' }}><Clock size={13} />{slot}</button>)}
+                {(slotDetails.length > 0 ? slotDetails : availableSlots.map((s) => ({ time: s, booked: false }))).map((slotObj) => (
+                  <button
+                    key={slotObj.time}
+                    type="button"
+                    disabled={slotObj.booked}
+                    title={slotObj.booked ? 'Already booked for another patient' : `Select ${slotObj.time}`}
+                    aria-pressed={!slotObj.booked && selectedSlot === slotObj.time}
+                    onClick={() => { if (!slotObj.booked) { setSelectedSlot(slotObj.time); setBookingStage('choose'); } }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      padding: '0.4rem 0.55rem',
+                      border: `1px solid ${slotObj.booked ? '#fecdd3' : selectedSlot === slotObj.time ? 'var(--primary-700)' : 'var(--secondary-300)'}`,
+                      borderRadius: '7px',
+                      background: slotObj.booked ? '#fff1f2' : selectedSlot === slotObj.time ? 'var(--primary-50)' : '#fff',
+                      color: slotObj.booked ? '#9f1239' : 'inherit',
+                      cursor: slotObj.booked ? 'not-allowed' : 'pointer',
+                      opacity: slotObj.booked ? 0.85 : 1,
+                    }}
+                  >
+                    <Clock size={13} />
+                    {slotObj.time}
+                    {slotObj.booked && <span style={{ fontSize: '0.68rem', fontWeight: 700 }}>(Booked)</span>}
+                  </button>
+                ))}
               </div>
             )}
           </div>

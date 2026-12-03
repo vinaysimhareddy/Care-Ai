@@ -17,6 +17,7 @@ from app.schemas.availability import (
     DoctorUnavailableDateCreate,
     DoctorUnavailableDateRead,
     DoctorAvailableSlotsResponse,
+    DoctorAvailabilityCalendarResponse,
 )
 from app.services.doctor_service import doctor_service
 from app.services.availability_service import availability_service
@@ -72,6 +73,23 @@ def get_doctor_available_slots(
     """
     return availability_service.get_available_slots(
         db=db, doctor_id=doctor_id, query_date=query_date
+    )
+
+
+@router.get(
+    "/{doctor_id}/availability-calendar",
+    response_model=DoctorAvailabilityCalendarResponse,
+    summary="Get multi-day calendar availability, leaves, and booked/open slots for a doctor",
+)
+def get_doctor_availability_calendar(
+    doctor_id: int,
+    start_date: Optional[date] = Query(None, description="Start date (YYYY-MM-DD); defaults to today"),
+    days: int = Query(21, ge=1, le=60, description="Number of calendar days to return"),
+    db: Session = Depends(get_db),
+) -> DoctorAvailabilityCalendarResponse:
+    """Return calendar-based availability windows, leave dates, and open/booked slots for patient discovery."""
+    return availability_service.get_availability_calendar(
+        db=db, doctor_id=doctor_id, start_date=start_date, days=days
     )
 
 
@@ -150,6 +168,23 @@ def get_my_doctor_availability(
 ) -> List[DoctorAvailability]:
     """Retrieve full weekly schedule configured by the authenticated physician."""
     return availability_service.get_my_availability(db=db, doctor_user=current_user)
+
+
+@router.get(
+    "/availability/my-calendar",
+    response_model=DoctorAvailabilityCalendarResponse,
+    summary="Get logged-in doctor's multi-day calendar schedule with available and booked slots",
+)
+def get_my_doctor_availability_calendar(
+    start_date: Optional[date] = Query(None, description="Start date (YYYY-MM-DD); defaults to today"),
+    days: int = Query(21, ge=1, le=60, description="Number of calendar days to return"),
+    current_user: User = Depends(require_role(UserRole.DOCTOR, UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> DoctorAvailabilityCalendarResponse:
+    """Retrieve multi-day calendar availability with configured timings, blocked leaves, and booked slots."""
+    return availability_service.get_my_availability_calendar(
+        db=db, doctor_user=current_user, start_date=start_date, days=days
+    )
 
 
 @router.put(
