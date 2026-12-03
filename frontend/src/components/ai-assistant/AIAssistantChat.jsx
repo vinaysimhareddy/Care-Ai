@@ -8,7 +8,6 @@ import ChatMessage from './ChatMessage';
 import ChatInput from './ChatInput';
 import AILoadingIndicator from './AILoadingIndicator';
 import AIErrorState from './AIErrorState';
-import AIKeyModal from './AIKeyModal';
 import PrescriptionUploadModal from './PrescriptionUploadModal';
 import DoctorBookingAssistant, { shouldOfferDoctorSearch } from './DoctorBookingAssistant';
 
@@ -24,24 +23,12 @@ export function AIAssistantChat({ isOpen, onClose }) {
   const [error, setError] = useState(null);
   const [lastUserMessage, setLastUserMessage] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-  const [aiConfig, setAiConfig] = useState(null);
 
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, []);
-
-  // Fetch AI configuration and engine status
-  const fetchAIConfig = useCallback(async () => {
-    try {
-      const cfg = await aiAssistantService.getConfig();
-      setAiConfig(cfg);
-    } catch (err) {
-      console.error('Failed to load AI config:', err);
-    }
   }, []);
 
   // Fetch list of user conversations
@@ -57,13 +44,12 @@ export function AIAssistantChat({ isOpen, onClose }) {
     }
   }, []);
 
-  // Load conversation threads and AI config on open
+  // Load conversation threads on open
   useEffect(() => {
     if (isOpen) {
       fetchConversations();
-      fetchAIConfig();
     }
-  }, [isOpen, fetchConversations, fetchAIConfig]);
+  }, [isOpen, fetchConversations]);
 
   // Fetch message turns when activeConversationId changes
   useEffect(() => {
@@ -251,8 +237,6 @@ export function AIAssistantChat({ isOpen, onClose }) {
           onNewConversation={handleNewConversation}
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
-          aiConfig={aiConfig}
-          onOpenKeyModal={role === 'ADMIN' ? () => setIsKeyModalOpen(true) : null}
         />
 
         {/* Body (Sidebar + Chat Arena) */}
@@ -329,13 +313,6 @@ export function AIAssistantChat({ isOpen, onClose }) {
           </div>
         </div>
       </div>
-
-      {/* AI Key & Subsystem Configuration Modal */}
-      <AIKeyModal
-        isOpen={role === 'ADMIN' && isKeyModalOpen}
-        onClose={() => setIsKeyModalOpen(false)}
-        onConfigUpdated={(newCfg) => setAiConfig(newCfg)}
-      />
 
       {/* Prescription Multimodal Upload & Verification Modal */}
       <PrescriptionUploadModal
