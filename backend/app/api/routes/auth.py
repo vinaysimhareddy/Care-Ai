@@ -6,6 +6,7 @@ from app.database.session import get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User, UserRole
 from app.models.doctor import DoctorApprovalStatus
+from app.models.facility_profiles import FacilityApprovalStatus
 from app.schemas.user import UserCreate, UserLogin, UserRead
 from app.schemas.token import Token
 from app.services.auth_service import auth_service
@@ -64,16 +65,46 @@ def login(
                 detail="Your doctor application has been rejected by the administrator.",
             )
     elif user.role == UserRole.LAB_TECHNICIAN:
+        if user.lab_profile:
+            if user.lab_profile.approval_status == FacilityApprovalStatus.PENDING.value:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Your laboratory account is pending administrator approval. Please wait for an administrator to review and approve your request.",
+                )
+            elif user.lab_profile.approval_status == FacilityApprovalStatus.REJECTED.value:
+                reason = user.lab_profile.rejection_reason
+                detail = "Your laboratory application has been rejected by the administrator."
+                if reason:
+                    detail = f"{detail} Reason: {reason}"
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=detail,
+                )
         if not user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Your Laboratory Technician account is pending administrator approval. Please wait for an administrator to review and approve your request.",
+                detail="Your laboratory account is pending administrator approval. Please wait for an administrator to review and approve your request.",
             )
     elif user.role == UserRole.PHARMACY_STAFF:
+        if user.pharmacy_profile:
+            if user.pharmacy_profile.approval_status == FacilityApprovalStatus.PENDING.value:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Your pharmacy account is pending administrator approval. Please wait for an administrator to review and approve your request.",
+                )
+            elif user.pharmacy_profile.approval_status == FacilityApprovalStatus.REJECTED.value:
+                reason = user.pharmacy_profile.rejection_reason
+                detail = "Your pharmacy application has been rejected by the administrator."
+                if reason:
+                    detail = f"{detail} Reason: {reason}"
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=detail,
+                )
         if not user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Your Pharmacy Staff account is pending administrator approval. Please wait for an administrator to review and approve your request.",
+                detail="Your pharmacy account is pending administrator approval. Please wait for an administrator to review and approve your request.",
             )
     return auth_service.create_token_for_user(user)
 

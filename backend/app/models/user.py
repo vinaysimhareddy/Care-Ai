@@ -32,6 +32,8 @@ class User(Base, TimeStampedModel):
     # Relationships
     patient_profile = relationship("PatientProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
     doctor_profile = relationship("DoctorProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    lab_profile = relationship("LabProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    pharmacy_profile = relationship("PharmacyProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
     notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan", order_by="desc(Notification.created_at)")
     uploaded_documents = relationship("MedicalDocument", back_populates="uploaded_by", cascade="all, delete-orphan", order_by="desc(MedicalDocument.created_at)")
     document_analyses = relationship("MedicalDocumentAnalysis", back_populates="requested_by", cascade="all, delete-orphan", order_by="desc(MedicalDocumentAnalysis.created_at)")

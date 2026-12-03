@@ -8,6 +8,8 @@ from app.core.config import settings
 from app.core.security import decode_access_token
 from app.database.session import get_db
 from app.models.user import User, UserRole
+from app.models.doctor import DoctorApprovalStatus
+from app.models.facility_profiles import FacilityApprovalStatus
 from app.schemas.token import TokenPayload
 
 oauth2_scheme = OAuth2PasswordBearer(
@@ -70,6 +72,33 @@ def require_role(*allowed_roles: UserRole) -> Callable:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Operation not permitted. Required role(s): {[r.value for r in allowed_roles]}",
             )
+        if current_user.role == UserRole.DOCTOR:
+            if not current_user.is_verified or (
+                current_user.doctor_profile
+                and current_user.doctor_profile.approval_status != DoctorApprovalStatus.APPROVED
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Doctor account requires administrator approval before accessing this resource.",
+                )
+        elif current_user.role == UserRole.LAB_TECHNICIAN:
+            if not current_user.is_verified or (
+                current_user.lab_profile
+                and current_user.lab_profile.approval_status != FacilityApprovalStatus.APPROVED.value
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Laboratory account requires administrator approval before accessing this resource.",
+                )
+        elif current_user.role == UserRole.PHARMACY_STAFF:
+            if not current_user.is_verified or (
+                current_user.pharmacy_profile
+                and current_user.pharmacy_profile.approval_status != FacilityApprovalStatus.APPROVED.value
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Pharmacy account requires administrator approval before accessing this resource.",
+                )
         return current_user
 
     return role_checker

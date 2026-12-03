@@ -9,6 +9,7 @@ from app.core.security import get_password_hash, verify_password, create_access_
 from app.models.user import User, UserRole
 from app.models.patient import PatientProfile
 from app.models.doctor import DoctorProfile, DoctorApprovalStatus
+from app.models.facility_profiles import FacilityApprovalStatus, LabProfile, PharmacyProfile
 from app.schemas.user import UserCreate, StaffCreate
 from app.schemas.token import Token
 
@@ -39,12 +40,36 @@ class AuthService:
     @staticmethod
     def register_user(db: Session, user_in: UserCreate) -> User:
         """Register a new user and initialize role-specific profile stub."""
-        # Enforce secure role creation strategy: restrict public self-registration of privileged/staff roles
-        if user_in.role in (UserRole.ADMIN, UserRole.LAB_TECHNICIAN, UserRole.PHARMACY_STAFF):
+        # Enforce secure role creation strategy: restrict public self-registration of ADMIN accounts
+        if user_in.role == UserRole.ADMIN:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Public registration is restricted for privileged and staff roles. Accounts must be provisioned internally.",
+                detail="Public registration is restricted for administrator accounts. Accounts must be provisioned internally.",
             )
+
+        if len(user_in.password or "") < 6:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password must be at least 6 characters long.",
+            )
+
+        if user_in.role in (UserRole.LAB_TECHNICIAN, UserRole.PHARMACY_STAFF):
+            org_label = "Laboratory" if user_in.role == UserRole.LAB_TECHNICIAN else "Pharmacy"
+            if not (user_in.organization_name and user_in.organization_name.strip()):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{org_label} name is required.",
+                )
+            if not (user_in.address and user_in.address.strip()):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{org_label} address is required.",
+                )
+            if not (user_in.license_number and user_in.license_number.strip()):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{org_label} license or registration number is required.",
+                )
 
         try:
             existing_user = db.query(User).filter(User.email == user_in.email.lower()).first()
@@ -58,6 +83,29 @@ class AuthService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="A user with this email address already exists.",
             )
+
+        if user_in.role == UserRole.LAB_TECHNICIAN:
+            existing_license = (
+                db.query(LabProfile)
+                .filter(LabProfile.license_number == user_in.license_number.strip())
+                .first()
+            )
+            if existing_license:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="A laboratory with this license or registration number already exists.",
+                )
+        elif user_in.role == UserRole.PHARMACY_STAFF:
+            existing_license = (
+                db.query(PharmacyProfile)
+                .filter(PharmacyProfile.license_number == user_in.license_number.strip())
+                .first()
+            )
+            if existing_license:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="A pharmacy with this license or registration number already exists.",
+                )
 
         is_verified_init = (user_in.role == UserRole.PATIENT)
 
@@ -85,6 +133,24 @@ class AuthService:
                 approval_status=DoctorApprovalStatus.PENDING,
             )
             db.add(doctor_profile)
+        elif user_in.role == UserRole.LAB_TECHNICIAN:
+            lab_profile = LabProfile(
+                user_id=db_user.id,
+                lab_name=user_in.organization_name.strip(),
+                license_number=user_in.license_number.strip(),
+                address=user_in.address.strip(),
+                approval_status=FacilityApprovalStatus.PENDING.value,
+            )
+            db.add(lab_profile)
+        elif user_in.role == UserRole.PHARMACY_STAFF:
+            pharmacy_profile = PharmacyProfile(
+                user_id=db_user.id,
+                pharmacy_name=user_in.organization_name.strip(),
+                license_number=user_in.license_number.strip(),
+                address=user_in.address.strip(),
+                approval_status=FacilityApprovalStatus.PENDING.value,
+            )
+            db.add(pharmacy_profile)
 
         db.commit()
         db.refresh(db_user)
@@ -134,11 +200,22 @@ class AuthService:
         approval_status = None
         if user.role == UserRole.DOCTOR and user.doctor_profile:
             approval_status = user.doctor_profile.approval_status.value
+        elif user.role == UserRole.LAB_TECHNICIAN:
+            if user.lab_profile:
+                approval_status = user.lab_profile.approval_status
+            else:
+                approval_status = "APPROVED" if user.is_verified else "PENDING"
+        elif user.role == UserRole.PHARMACY_STAFF:
+            if user.pharmacy_profile:
+                approval_status = user.pharmacy_profile.approval_status
+            else:
+                approval_status = "APPROVED" if user.is_verified else "PENDING"
+
         requires_approval = False
         if user.role == UserRole.DOCTOR:
             requires_approval = (approval_status != "APPROVED")
         elif user.role in [UserRole.LAB_TECHNICIAN, UserRole.PHARMACY_STAFF]:
-            requires_approval = not user.is_verified
+            requires_approval = (approval_status != "APPROVED") or (not user.is_verified)
 
         return Token(
             access_token=access_token,

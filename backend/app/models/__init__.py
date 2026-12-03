@@ -3,6 +3,7 @@ from app.models.base import TimeStampedModel
 from app.models.user import User, UserRole
 from app.models.patient import PatientProfile
 from app.models.doctor import DoctorProfile, DoctorApprovalStatus
+from app.models.facility_profiles import FacilityApprovalStatus, LabProfile, PharmacyProfile
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import Prescription, PrescriptionItem
 from app.models.pharmacy_inventory import PharmacyInventory
@@ -44,6 +45,9 @@ __all__ = [
     "PatientProfile",
     "DoctorProfile",
     "DoctorApprovalStatus",
+    "FacilityApprovalStatus",
+    "LabProfile",
+    "PharmacyProfile",
     "Appointment",
     "AppointmentStatus",
     "Prescription",

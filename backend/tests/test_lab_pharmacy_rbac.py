@@ -56,7 +56,7 @@ class Test5RoleAuthAndRBAC:
     # 1. Secure Role Creation Strategy Tests
     # -----------------------------------------------------------------------
     def test_public_registration_rejects_privileged_roles(self, client: TestClient):
-        """Verify public registration rejects ADMIN, LAB_TECHNICIAN, and PHARMACY_STAFF (403)."""
+        """Verify public registration rejects ADMIN (403) while Lab/Pharmacy require facility fields and Admin approval."""
         # Attempt to register as ADMIN
         r_admin = client.post(
             "/api/v1/auth/register",
@@ -70,29 +70,39 @@ class Test5RoleAuthAndRBAC:
         assert r_admin.status_code == status.HTTP_403_FORBIDDEN
         assert "Public registration is restricted" in r_admin.json()["detail"]
 
-        # Attempt to register as LAB_TECHNICIAN
+        # Register as LAB_TECHNICIAN -> created as PENDING, blocked from login until Admin approval
         r_lab = client.post(
             "/api/v1/auth/register",
             json={
-                "email": "fake.lab@careai.com",
+                "email": "pending.lab@careai.com",
                 "password": "Password123!",
-                "full_name": "Fake Lab",
+                "full_name": "Pending Lab",
                 "role": "LAB_TECHNICIAN",
+                "organization_name": "Pending Diagnostics",
+                "address": "100 Lab Way",
+                "license_number": "LAB-PENDING-001",
             },
         )
-        assert r_lab.status_code == status.HTTP_403_FORBIDDEN
+        assert r_lab.status_code == status.HTTP_201_CREATED
+        assert r_lab.json()["requires_approval"] is True
+        assert r_lab.json()["approval_status"] == "PENDING"
 
-        # Attempt to register as PHARMACY_STAFF
+        # Register as PHARMACY_STAFF -> created as PENDING, blocked from login until Admin approval
         r_pharm = client.post(
             "/api/v1/auth/register",
             json={
-                "email": "fake.pharm@careai.com",
+                "email": "pending.pharm@careai.com",
                 "password": "Password123!",
-                "full_name": "Fake Pharm",
+                "full_name": "Pending Pharm",
                 "role": "PHARMACY_STAFF",
+                "organization_name": "Pending Pharmacy",
+                "address": "200 Pharm Ave",
+                "license_number": "PHARM-PENDING-001",
             },
         )
-        assert r_pharm.status_code == status.HTTP_403_FORBIDDEN
+        assert r_pharm.status_code == status.HTTP_201_CREATED
+        assert r_pharm.json()["requires_approval"] is True
+        assert r_pharm.json()["approval_status"] == "PENDING"
 
     def test_public_registration_permits_patient_and_doctor(self, client: TestClient):
         """Verify public registration succeeds for standard PATIENT and DOCTOR roles."""

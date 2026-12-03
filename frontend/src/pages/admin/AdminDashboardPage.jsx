@@ -167,6 +167,15 @@ export function AdminDashboardPage() {
   };
   const recentActivity = dashboardData?.recent_activity || [];
 
+  const pendingLabs = pendingStaff.filter((s) => s.role === 'LAB_TECHNICIAN');
+  const pendingPharmacies = pendingStaff.filter((s) => s.role === 'PHARMACY_STAFF');
+  const filteredPendingStaff =
+    reviewTab === 'LAB'
+      ? pendingLabs
+      : reviewTab === 'PHARMACY'
+      ? pendingPharmacies
+      : pendingStaff;
+
   return (
     <div className="animate-fade-in">
       {/* Header */}
@@ -324,11 +333,19 @@ export function AdminDashboardPage() {
             </button>
             <button
               type="button"
-              className={`btn btn-sm ${reviewTab === 'STAFF' ? 'btn-primary' : 'btn-secondary'}`}
+              className={`btn btn-sm ${reviewTab === 'LAB' ? 'btn-primary' : 'btn-secondary'}`}
               style={{ fontSize: '0.75rem', padding: '0.25rem 0.625rem' }}
-              onClick={() => setReviewTab('STAFF')}
+              onClick={() => setReviewTab('LAB')}
             >
-              Lab & Pharmacy ({pendingStaff.length})
+              Laboratory ({pendingLabs.length})
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${reviewTab === 'PHARMACY' ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ fontSize: '0.75rem', padding: '0.25rem 0.625rem' }}
+              onClick={() => setReviewTab('PHARMACY')}
+            >
+              Pharmacy ({pendingPharmacies.length})
             </button>
           </div>
 
@@ -404,57 +421,74 @@ export function AdminDashboardPage() {
                   </div>
                 ))}
 
-              {/* Pending Staff List (Lab Tech & Pharmacy) */}
-              {(reviewTab === 'ALL' || reviewTab === 'STAFF') &&
-                pendingStaff.map((staff) => (
-                  <div
-                    key={`staff-${staff.id}`}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '0.875rem 1rem',
-                      border: '1px solid var(--secondary-200)',
-                      borderRadius: 'var(--radius-md)',
-                      background: '#ffffff',
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
-                        <span style={{ fontWeight: 700, fontSize: '0.9375rem' }}>
-                          {staff.full_name}
-                        </span>
-                        <Badge variant={staff.role === 'LAB_TECHNICIAN' ? 'cyan' : 'emerald'}>
-                          {staff.role === 'LAB_TECHNICIAN' ? 'Lab Technician' : 'Pharmacy Staff'}
-                        </Badge>
-                        <Badge variant="amber">Pending Approval</Badge>
-                      </div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)' }}>
-                        Email: <strong>{staff.email}</strong> {staff.phone_number ? `• Phone: ${staff.phone_number}` : ''}
-                      </div>
-                      <div style={{ fontSize: '0.6875rem', color: 'var(--secondary-400)', marginTop: '2px' }}>
-                        Applied on {new Date(staff.created_at).toLocaleDateString()}
-                      </div>
-                    </div>
+              {/* Pending Staff List (Laboratory & Pharmacy) */}
+              {(reviewTab === 'ALL' || reviewTab === 'LAB' || reviewTab === 'PHARMACY') &&
+                filteredPendingStaff.map((staff) => {
+                  const facilityProfile =
+                    staff.role === 'LAB_TECHNICIAN'
+                      ? staff.lab_profile
+                      : staff.pharmacy_profile;
+                  const facilityName =
+                    staff.role === 'LAB_TECHNICIAN'
+                      ? facilityProfile?.lab_name
+                      : facilityProfile?.pharmacy_name;
 
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <Button
-                        variant="primary"
-                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
-                        onClick={() => handleReviewStaff(staff.id, 'APPROVED')}
-                      >
-                        <CheckCircle size={14} /> Approve
-                      </Button>
-                      <Button
-                        variant="danger"
-                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
-                        onClick={() => handleReviewStaff(staff.id, 'REJECTED')}
-                      >
-                        <XCircle size={14} /> Reject
-                      </Button>
+                  return (
+                    <div
+                      key={`staff-${staff.id}`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.875rem 1rem',
+                        border: '1px solid var(--secondary-200)',
+                        borderRadius: 'var(--radius-md)',
+                        background: '#ffffff',
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                          <span style={{ fontWeight: 700, fontSize: '0.9375rem' }}>
+                            {facilityName || staff.full_name}
+                          </span>
+                          <Badge variant={staff.role === 'LAB_TECHNICIAN' ? 'cyan' : 'emerald'}>
+                            {staff.role === 'LAB_TECHNICIAN' ? 'Laboratory' : 'Pharmacy'}
+                          </Badge>
+                          <Badge variant="amber">Pending Approval</Badge>
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)' }}>
+                          Contact: <strong>{staff.full_name}</strong> • Email: <strong>{staff.email}</strong>
+                          {staff.phone_number ? ` • Phone: ${staff.phone_number}` : ''}
+                        </div>
+                        {facilityProfile && (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--secondary-500)', marginTop: '2px' }}>
+                            License: <strong>{facilityProfile.license_number}</strong> • Address: {facilityProfile.address}
+                          </div>
+                        )}
+                        <div style={{ fontSize: '0.6875rem', color: 'var(--secondary-400)', marginTop: '2px' }}>
+                          Applied on {new Date(staff.created_at).toLocaleDateString()}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <Button
+                          variant="primary"
+                          style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                          onClick={() => handleReviewStaff(staff.id, 'APPROVED')}
+                        >
+                          <CheckCircle size={14} /> Approve
+                        </Button>
+                        <Button
+                          variant="danger"
+                          style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                          onClick={() => handleReviewStaff(staff.id, 'REJECTED')}
+                        >
+                          <XCircle size={14} /> Reject
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
             </div>
           )}
         </Card>

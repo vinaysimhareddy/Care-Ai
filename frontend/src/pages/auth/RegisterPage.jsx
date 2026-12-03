@@ -13,6 +13,10 @@ export function RegisterPage() {
     email: '',
     phone_number: '',
     password: '',
+    confirm_password: '',
+    organization_name: '',
+    address: '',
+    license_number: '',
     role: USER_ROLES.PATIENT,
   });
   const [submittedPendingRole, setSubmittedPendingRole] = useState(null);
@@ -51,7 +55,7 @@ export function RegisterPage() {
       case USER_ROLES.DOCTOR:
         return 'Doctor';
       case USER_ROLES.LAB_TECHNICIAN:
-        return 'Lab Technician';
+        return 'Laboratory';
       case USER_ROLES.PHARMACY_STAFF:
         return 'Pharmacy';
       case USER_ROLES.PATIENT:
@@ -60,20 +64,62 @@ export function RegisterPage() {
     }
   };
 
+  const isFacilityRole =
+    formData.role === USER_ROLES.LAB_TECHNICIAN ||
+    formData.role === USER_ROLES.PHARMACY_STAFF;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+
+    if (formData.password.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
+
+    if (isFacilityRole) {
+      const facilityLabel =
+        formData.role === USER_ROLES.LAB_TECHNICIAN ? 'Laboratory' : 'Pharmacy';
+      if (!formData.organization_name.trim()) {
+        setError(`${facilityLabel} name is required.`);
+        return;
+      }
+      if (!formData.address.trim()) {
+        setError(`${facilityLabel} address is required.`);
+        return;
+      }
+      if (!formData.license_number.trim()) {
+        setError(`${facilityLabel} license or registration number is required.`);
+        return;
+      }
+      if (formData.password !== formData.confirm_password) {
+        setError('Passwords do not match.');
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
+      const formattedPhone = formData.phone_number?.trim()
+        ? (formData.phone_number.trim().startsWith('+')
+            ? formData.phone_number.trim()
+            : `${countryCode} ${formData.phone_number.trim()}`)
+        : null;
+
       const payload = {
-        ...formData,
-        phone_number: formData.phone_number?.trim()
-          ? (formData.phone_number.trim().startsWith('+')
-              ? formData.phone_number.trim()
-              : `${countryCode} ${formData.phone_number.trim()}`)
-          : null,
+        full_name: formData.full_name.trim(),
+        email: formData.email.trim(),
+        phone_number: formattedPhone,
+        password: formData.password,
+        role: formData.role,
       };
+
+      if (isFacilityRole) {
+        payload.organization_name = formData.organization_name.trim();
+        payload.address = formData.address.trim();
+        payload.license_number = formData.license_number.trim();
+      }
 
       await register(payload);
 
@@ -220,6 +266,8 @@ export function RegisterPage() {
           >
             <option value={USER_ROLES.PATIENT}>Patient</option>
             <option value={USER_ROLES.DOCTOR}>Doctor</option>
+            <option value={USER_ROLES.LAB_TECHNICIAN}>Laboratory</option>
+            <option value={USER_ROLES.PHARMACY_STAFF}>Pharmacy</option>
           </select>
         </div>
 
@@ -245,8 +293,31 @@ export function RegisterPage() {
           </div>
         )}
 
+        {isFacilityRole && (
+          <div className="form-group">
+            <label className="form-label">
+              {formData.role === USER_ROLES.LAB_TECHNICIAN ? 'Laboratory Name' : 'Pharmacy Name'}
+            </label>
+            <input
+              type="text"
+              name="organization_name"
+              required
+              className="form-input"
+              placeholder={
+                formData.role === USER_ROLES.LAB_TECHNICIAN
+                  ? 'Apex Clinical Diagnostics'
+                  : 'CarePlus Pharmacy & Dispensary'
+              }
+              value={formData.organization_name}
+              onChange={handleChange}
+            />
+          </div>
+        )}
+
         <div className="form-group">
-          <label className="form-label">Full Name</label>
+          <label className="form-label">
+            {isFacilityRole ? 'Contact Person Name' : 'Full Name'}
+          </label>
           <input
             type="text"
             name="full_name"
@@ -256,9 +327,9 @@ export function RegisterPage() {
               formData.role === USER_ROLES.DOCTOR
                 ? 'Dr. Jane Smith'
                 : formData.role === USER_ROLES.LAB_TECHNICIAN
-                ? 'Alex Rivera (Lab Specialist)'
+                ? 'Alex Rivera'
                 : formData.role === USER_ROLES.PHARMACY_STAFF
-                ? 'Elena Rostova (Pharmacist)'
+                ? 'Elena Rostova'
                 : 'Jane Smith'
             }
             value={formData.full_name}
@@ -306,6 +377,48 @@ export function RegisterPage() {
           </div>
         </div>
 
+        {isFacilityRole && (
+          <>
+            <div className="form-group">
+              <label className="form-label">
+                {formData.role === USER_ROLES.LAB_TECHNICIAN
+                  ? 'Laboratory Address'
+                  : 'Pharmacy Address'}
+              </label>
+              <input
+                type="text"
+                name="address"
+                required
+                className="form-input"
+                placeholder="120 Medical Center Blvd, Suite 200"
+                value={formData.address}
+                onChange={handleChange}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">
+                {formData.role === USER_ROLES.LAB_TECHNICIAN
+                  ? 'Laboratory Registration / License Number'
+                  : 'Pharmacy License / Registration Number'}
+              </label>
+              <input
+                type="text"
+                name="license_number"
+                required
+                className="form-input"
+                placeholder={
+                  formData.role === USER_ROLES.LAB_TECHNICIAN
+                    ? 'LAB-REG-2026-001'
+                    : 'PHARM-LIC-2026-001'
+                }
+                value={formData.license_number}
+                onChange={handleChange}
+              />
+            </div>
+          </>
+        )}
+
         <div className="form-group">
           <label className="form-label">Password</label>
           <input
@@ -318,6 +431,21 @@ export function RegisterPage() {
             onChange={handleChange}
           />
         </div>
+
+        {isFacilityRole && (
+          <div className="form-group">
+            <label className="form-label">Confirm Password</label>
+            <input
+              type="password"
+              name="confirm_password"
+              required
+              className="form-input"
+              placeholder="••••••••"
+              value={formData.confirm_password}
+              onChange={handleChange}
+            />
+          </div>
+        )}
 
         <Button
           type="submit"

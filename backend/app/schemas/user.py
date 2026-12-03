@@ -16,6 +16,9 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     """Schema for user registration."""
     password: str
+    organization_name: Optional[str] = None
+    address: Optional[str] = None
+    license_number: Optional[str] = None
 
 
 class StaffCreate(BaseModel):
@@ -46,6 +49,36 @@ class StaffApprovalUpdate(BaseModel):
     rejection_reason: Optional[str] = None
 
 
+class LabProfileRead(BaseModel):
+    """Schema for reading Laboratory facility profile."""
+    id: int
+    user_id: int
+    lab_name: str
+    license_number: str
+    address: str
+    approval_status: str
+    rejection_reason: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PharmacyProfileRead(BaseModel):
+    """Schema for reading Pharmacy facility profile."""
+    id: int
+    user_id: int
+    pharmacy_name: str
+    license_number: str
+    address: str
+    approval_status: str
+    rejection_reason: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class UserRead(UserBase):
     """Schema for reading user details."""
     id: int
@@ -53,5 +86,7 @@ class UserRead(UserBase):
     is_verified: bool
     created_at: datetime
     updated_at: datetime
+    lab_profile: Optional[LabProfileRead] = None
+    pharmacy_profile: Optional[PharmacyProfileRead] = None
 
     model_config = ConfigDict(from_attributes=True)
