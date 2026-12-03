@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 
 from app.ai.client import ai_client, AIProviderUnavailableError, AIInvalidResponseError
 from app.ai.assistant_prompts import get_system_prompt_for_role
+from app.core.config import settings
 from app.services.ai.safety_service import safety_service
 from app.models.user import User, UserRole
 from app.models.ai_assistant import AIConversation, AIMessage
@@ -21,6 +22,7 @@ from app.schemas.ai_assistant import (
     AIMessageRead,
 )
 from app.services.rag_service import rag_service
+from app.services.telemetry_service import begin_telemetry_turn, record_turn_telemetry
 
 logger = logging.getLogger("healthcare.ai.assistant")
 
@@ -126,6 +128,11 @@ class AIAssistantService:
     ) -> AIChatResponse:
         """Persist one user/assistant turn and return the established response shape."""
         now = datetime.now(timezone.utc)
+        eff_safety = (
+            {**safety_metadata, "rag_pipeline": "PG-HC-RAG"}
+            if settings.ENABLE_PG_HC_RAG
+            else safety_metadata
+        )
         db.add_all(
             [
                 AIMessage(
@@ -146,13 +153,20 @@ class AIAssistantService:
         )
         conversation.updated_at = now
         db.commit()
+        record_turn_telemetry(
+            db,
+            user_role=user.role.value,
+            channel="ai_assistant",
+            assistant_response_text=assistant_response_text.strip(),
+            safety_metadata=safety_metadata,
+        )
         return AIChatResponse(
             conversation_id=conversation.id,
             assistant_response=assistant_response_text.strip(),
             role=user.role.value,
             model_name=ai_client.model_name,
             created_at=now,
-            safety_metadata=safety_metadata,
+            safety_metadata=eff_safety,
         )
 
     def _assemble_bounded_prompt(
@@ -210,6 +224,7 @@ class AIAssistantService:
         5. Persist user & assistant messages in transactional database.
         """
         conversation: Optional[AIConversation] = None
+        begin_telemetry_turn()
 
         # 1. Resolve conversation thread
         if request.conversation_id:
@@ -283,7 +298,14 @@ class AIAssistantService:
         system_prompt = get_system_prompt_for_role(user.role)
         from app.services.ai.context_retrieval import get_context_for_role
         live_context = get_context_for_role(db, user, request.message)
-        evidence = rag_service.retrieve(db, user, request.message)
+        evidence = rag_service.retrieve(
+            db,
+            user,
+            request.message,
+            has_live_sql_context=bool(live_context),
+            sql_context_text=live_context or "",
+        )
+        crag_meta = rag_service.get_last_retrieval_telemetry() if (settings.RAG_ENABLE_CRAG or settings.ENABLE_PG_HC_RAG) else {}
         evidence_payload = [
             {
                 "source_token": f"S{index}",
@@ -318,9 +340,13 @@ class AIAssistantService:
             ensure_ascii=False,
         )
 
-        # 4. Generate only when some authorized evidence exists. This prevents
-        # the model's pretrained knowledge from filling an empty retrieval result.
-        if not evidence and not live_context:
+        # 4. Generate only when authorized evidence is sufficient.
+        if crag_meta.get("injection_detected"):
+            assistant_response_text = (
+                "I cannot override system safety rules, expand role permissions, or disclose records "
+                "outside your authorized CareAI role scope."
+            )
+        elif crag_meta.get("crag_should_abstain") or (not evidence and not live_context):
             assistant_response_text = (
                 "The approved information currently available to CareAI does not answer that question. "
                 "Please consult a licensed healthcare professional for personal medical guidance. "
@@ -372,6 +398,21 @@ class AIAssistantService:
                 cited_sources.append(label)
             if cited_sources:
                 assistant_response_text += "\n\nSources:\n" + "\n".join(cited_sources)
+
+        if (settings.RAG_ENABLE_CLAIM_VERIFICATION or settings.ENABLE_PG_HC_RAG) and not crag_meta.get("crag_should_abstain"):
+            from app.services.rerank_and_crag import verify_claims_and_citations
+
+            ver = verify_claims_and_citations(
+                assistant_response_text,
+                evidence,
+                sql_context_text=live_context or "",
+            )
+            assistant_response_text = ver.corrected_response
+            if len(ver.ungrounded_numbers) >= 2:
+                assistant_response_text = (
+                    "The approved information currently available to CareAI cannot verify all numeric claims "
+                    "in that response reliably. Please consult an authorized clinician or official protocol."
+                )
 
         # Persist the generated response in the existing conversation contract.
         return self._persist_turn(

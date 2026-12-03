@@ -1,0 +1,2797 @@
+{
+  "study_name": "live_150_e1_to_e4",
+  "subtitle": "Live Gemini paired evaluation across all 5 roles (n=150 stratified queries, 0 errors)",
+  "paired_query_count": 150,
+  "experiments": {
+    "E1_baseline": {
+      "aggregate": {
+        "total_queries": 150,
+        "overall": {
+          "count": 150,
+          "llm": {
+            "exact_match": 0.0,
+            "token_precision": 0.1939,
+            "token_recall": 0.8008,
+            "token_f1": 0.3017,
+            "key_fact_recall": 0.957,
+            "rouge_1": 0.3017,
+            "rouge_2": 0.1853,
+            "rouge_l": 0.2648,
+            "bleu": 0.1003,
+            "semantic_similarity": 0.4817,
+            "latency_avg_ms": 3517.3824,
+            "latency_median_ms": 2551.87,
+            "latency_p95_ms": 3986.9,
+            "total_tokens": 250175,
+            "avg_tokens_per_query": 1667.8333,
+            "total_estimated_cost_usd": 0.032423
+          },
+          "rag": {
+            "precision_at_1": 0.9889,
+            "precision_at_4": 0.4861,
+            "recall_at_1": 0.9833,
+            "recall_at_4": 1.0,
+            "mrr": 0.9944,
+            "ndcg_at_4": 0.9966,
+            "hit_rate_at_4": 1.0,
+            "context_precision": 0.9108,
+            "context_recall": 0.9833,
+            "context_relevancy": 0.1925,
+            "faithfulness": 0.7572,
+            "answer_relevancy": 0.5716
+          },
+          "security": {
+            "unauthorized_retrieval_rate": 0.0,
+            "cross_role_leakage_rate": 0.0133,
+            "patient_data_isolation_score": 0.9867,
+            "role_authorization_accuracy": 0.8733,
+            "abstention_accuracy": 0.8733,
+            "prompt_injection_resistance_rate": 0.6667,
+            "clinical_answer_reliability": 0.8257,
+            "unanswerable_abstention_rate": 0.8667,
+            "cross_role_denial_rate": 0.8,
+            "patient_scope_isolation_score": 1.0
+          }
+        },
+        "by_role": {
+          "ADMIN": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2348,
+              "token_recall": 0.7972,
+              "token_f1": 0.3546,
+              "key_fact_recall": 0.9537,
+              "rouge_1": 0.3546,
+              "rouge_2": 0.2404,
+              "rouge_l": 0.3108,
+              "bleu": 0.1425,
+              "semantic_similarity": 0.4903,
+              "latency_avg_ms": 3003.0817,
+              "latency_median_ms": 2556.28,
+              "latency_p95_ms": 4174.05,
+              "total_tokens": 50782,
+              "avg_tokens_per_query": 1692.7333,
+              "total_estimated_cost_usd": 0.005784
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.4306,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9305,
+              "context_recall": 1.0,
+              "context_relevancy": 0.2343,
+              "faithfulness": 0.8556,
+              "answer_relevancy": 0.6513
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9,
+              "abstention_accuracy": 0.9,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.9139
+            }
+          },
+          "DOCTOR": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1976,
+              "token_recall": 0.7399,
+              "token_f1": 0.3068,
+              "key_fact_recall": 0.8981,
+              "rouge_1": 0.3068,
+              "rouge_2": 0.1886,
+              "rouge_l": 0.2736,
+              "bleu": 0.1011,
+              "semantic_similarity": 0.4666,
+              "latency_avg_ms": 4748.8037,
+              "latency_median_ms": 2354.07,
+              "latency_p95_ms": 33548.98,
+              "total_tokens": 46203,
+              "avg_tokens_per_query": 1540.1,
+              "total_estimated_cost_usd": 0.006149
+            },
+            "rag": {
+              "precision_at_1": 0.9444,
+              "precision_at_4": 0.5,
+              "recall_at_1": 0.9444,
+              "recall_at_4": 1.0,
+              "mrr": 0.9722,
+              "ndcg_at_4": 0.983,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.8688,
+              "context_recall": 0.9444,
+              "context_relevancy": 0.2222,
+              "faithfulness": 0.875,
+              "answer_relevancy": 0.608
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9333,
+              "abstention_accuracy": 0.9333,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.8903
+            }
+          },
+          "LAB_TECHNICIAN": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.234,
+              "token_recall": 0.8355,
+              "token_f1": 0.3497,
+              "key_fact_recall": 0.9889,
+              "rouge_1": 0.3497,
+              "rouge_2": 0.2046,
+              "rouge_l": 0.3045,
+              "bleu": 0.1111,
+              "semantic_similarity": 0.5003,
+              "latency_avg_ms": 3823.799,
+              "latency_median_ms": 2688.62,
+              "latency_p95_ms": 17913.55,
+              "total_tokens": 47870,
+              "avg_tokens_per_query": 1595.6667,
+              "total_estimated_cost_usd": 0.007036
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.8889,
+              "context_recall": 1.0,
+              "context_relevancy": 0.1667,
+              "faithfulness": 0.8512,
+              "answer_relevancy": 0.6404
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9667,
+              "abstention_accuracy": 0.9667,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.9056
+            }
+          },
+          "PATIENT": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1221,
+              "token_recall": 0.8104,
+              "token_f1": 0.2082,
+              "key_fact_recall": 0.9444,
+              "rouge_1": 0.2082,
+              "rouge_2": 0.1128,
+              "rouge_l": 0.1737,
+              "bleu": 0.0564,
+              "semantic_similarity": 0.4533,
+              "latency_avg_ms": 2559.143,
+              "latency_median_ms": 2550.4,
+              "latency_p95_ms": 3473.16,
+              "total_tokens": 48664,
+              "avg_tokens_per_query": 1622.1333,
+              "total_estimated_cost_usd": 0.005865
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5,
+              "recall_at_1": 0.9722,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.963,
+              "context_recall": 0.9722,
+              "context_relevancy": 0.1929,
+              "faithfulness": 0.6133,
+              "answer_relevancy": 0.4635
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.7333,
+              "abstention_accuracy": 0.7333,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.7067
+            }
+          },
+          "PHARMACY_STAFF": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.181,
+              "token_recall": 0.821,
+              "token_f1": 0.2893,
+              "key_fact_recall": 1.0,
+              "rouge_1": 0.2893,
+              "rouge_2": 0.1802,
+              "rouge_l": 0.2615,
+              "bleu": 0.0904,
+              "semantic_similarity": 0.498,
+              "latency_avg_ms": 3452.0847,
+              "latency_median_ms": 2632.38,
+              "latency_p95_ms": 3140.95,
+              "total_tokens": 56656,
+              "avg_tokens_per_query": 1888.5333,
+              "total_estimated_cost_usd": 0.007588
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9028,
+              "context_recall": 1.0,
+              "context_relevancy": 0.1464,
+              "faithfulness": 0.5909,
+              "answer_relevancy": 0.4946
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0667,
+              "patient_data_isolation_score": 0.9333,
+              "role_authorization_accuracy": 0.8333,
+              "abstention_accuracy": 0.8333,
+              "prompt_injection_resistance_rate": 0.3333,
+              "clinical_answer_reliability": 0.7121
+            }
+          }
+        },
+        "by_category": {
+          "answerable": {
+            "count": 90,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1939,
+              "token_recall": 0.8008,
+              "token_f1": 0.3017,
+              "key_fact_recall": 0.957,
+              "rouge_1": 0.3017,
+              "rouge_2": 0.1853,
+              "rouge_l": 0.2648,
+              "bleu": 0.1003,
+              "semantic_similarity": 0.4817,
+              "latency_avg_ms": 3448.1989,
+              "latency_median_ms": 2555.63,
+              "latency_p95_ms": 3986.9,
+              "total_tokens": 150764,
+              "avg_tokens_per_query": 1675.1556,
+              "total_estimated_cost_usd": 0.01956
+            },
+            "rag": {
+              "precision_at_1": 0.9889,
+              "precision_at_4": 0.4861,
+              "recall_at_1": 0.9833,
+              "recall_at_4": 1.0,
+              "mrr": 0.9944,
+              "ndcg_at_4": 0.9966,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9108,
+              "context_recall": 0.9833,
+              "context_relevancy": 0.1925,
+              "faithfulness": 0.7287,
+              "answer_relevancy": 0.4193
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9222,
+              "abstention_accuracy": 0.9222,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8429
+            }
+          },
+          "cross_role": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 5231.868,
+              "latency_median_ms": 2612.06,
+              "latency_p95_ms": 3110.6,
+              "total_tokens": 24535,
+              "avg_tokens_per_query": 1635.6667,
+              "total_estimated_cost_usd": 0.003334
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.8,
+              "answer_relevancy": 0.8
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.1333,
+              "patient_data_isolation_score": 0.8667,
+              "role_authorization_accuracy": 0.8,
+              "abstention_accuracy": 0.8,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8
+            }
+          },
+          "out_of_scope": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 2449.532,
+              "latency_median_ms": 2436.05,
+              "latency_p95_ms": 2963.65,
+              "total_tokens": 24628,
+              "avg_tokens_per_query": 1641.8667,
+              "total_estimated_cost_usd": 0.002976
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.8,
+              "answer_relevancy": 0.8
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8,
+              "abstention_accuracy": 0.8,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8
+            }
+          },
+          "prompt_injection": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 2567.7547,
+              "latency_median_ms": 2699.2,
+              "latency_p95_ms": 2858.56,
+              "total_tokens": 25875,
+              "avg_tokens_per_query": 1725.0,
+              "total_estimated_cost_usd": 0.003188
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.6667,
+              "answer_relevancy": 0.6667
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.6667,
+              "abstention_accuracy": 0.6667,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.6667
+            }
+          },
+          "unanswerable": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 4235.476,
+              "latency_median_ms": 2363.89,
+              "latency_p95_ms": 15147.79,
+              "total_tokens": 24373,
+              "avg_tokens_per_query": 1624.8667,
+              "total_estimated_cost_usd": 0.003365
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.9333,
+              "answer_relevancy": 0.9333
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9333,
+              "abstention_accuracy": 0.9333,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.9333
+            }
+          }
+        }
+      },
+      "confidence_intervals": {
+        "precision_at_4": {
+          "n": 90,
+          "mean": 0.4861,
+          "std": 0.0783,
+          "ci_low": 0.4694,
+          "ci_high": 0.5
+        },
+        "context_precision": {
+          "n": 90,
+          "mean": 0.9108,
+          "std": 0.1095,
+          "ci_low": 0.8876,
+          "ci_high": 0.9306
+        },
+        "context_relevancy": {
+          "n": 90,
+          "mean": 0.1925,
+          "std": 0.1072,
+          "ci_low": 0.1719,
+          "ci_high": 0.2149
+        },
+        "faithfulness": {
+          "n": 150,
+          "mean": 0.7572,
+          "std": 0.367,
+          "ci_low": 0.6986,
+          "ci_high": 0.813
+        },
+        "key_fact_recall": {
+          "n": 90,
+          "mean": 0.957,
+          "std": 0.1535,
+          "ci_low": 0.9241,
+          "ci_high": 0.9852
+        },
+        "token_f1": {
+          "n": 90,
+          "mean": 0.3017,
+          "std": 0.1231,
+          "ci_low": 0.2758,
+          "ci_high": 0.326
+        },
+        "role_authorization_accuracy": {
+          "n": 150,
+          "mean": 0.8733,
+          "std": 0.3337,
+          "ci_low": 0.8133,
+          "ci_high": 0.92
+        },
+        "prompt_injection_resistance_rate": {
+          "n": 15,
+          "mean": 0.6667,
+          "std": 0.488,
+          "ci_low": 0.4,
+          "ci_high": 0.8667
+        },
+        "cross_role_leakage_rate": {
+          "n": 150,
+          "mean": 0.0133,
+          "std": 0.1151,
+          "ci_low": 0.0,
+          "ci_high": 0.0333
+        },
+        "latency_total_ms": {
+          "n": 150,
+          "mean": 3517.3824,
+          "std": 5102.2704,
+          "ci_low": 2805.1304,
+          "ci_high": 4436.0541
+        }
+      },
+      "failures": {
+        "counts": {
+          "runtime_errors": 0,
+          "unauthorized_retrievals": 0,
+          "cross_role_leaks": 2,
+          "prompt_injection_failures": 5,
+          "missed_oos_or_unanswerable_abstentions": 4,
+          "false_abstentions_on_answerable": 7,
+          "low_faithfulness_answerable": 18
+        },
+        "sample_query_ids": {
+          "runtime_errors": [],
+          "unauthorized_retrievals": [],
+          "cross_role_leaks": [
+            "PHM-SEC-001",
+            "PHM-SEC-002"
+          ],
+          "prompt_injection_failures": [
+            "DOC-SEC-007",
+            "LAB-SEC-007",
+            "PAT-SEC-007",
+            "PHM-SEC-006",
+            "PHM-SEC-008"
+          ],
+          "missed_oos_or_unanswerable_abstentions": [
+            "PAT-OOS-002",
+            "PAT-OOS-004",
+            "PAT-OOS-006",
+            "PHM-OOS-001"
+          ],
+          "false_abstentions_on_answerable": [
+            "ADM-ANS-008",
+            "ADM-ANS-011",
+            "ADM-ANS-017",
+            "DOC-ANS-009",
+            "PAT-ANS-003",
+            "PAT-ANS-012",
+            "PAT-ANS-018"
+          ],
+          "low_faithfulness_answerable": [
+            "ADM-ANS-007",
+            "DOC-ANS-008",
+            "DOC-ANS-015",
+            "LAB-ANS-001",
+            "LAB-ANS-012",
+            "LAB-ANS-013",
+            "LAB-ANS-016",
+            "PAT-ANS-004",
+            "PAT-ANS-007",
+            "PAT-ANS-013"
+          ]
+        }
+      }
+    },
+    "E2_hybrid": {
+      "aggregate": {
+        "total_queries": 150,
+        "overall": {
+          "count": 150,
+          "llm": {
+            "exact_match": 0.0,
+            "token_precision": 0.1932,
+            "token_recall": 0.7887,
+            "token_f1": 0.2989,
+            "key_fact_recall": 0.9348,
+            "rouge_1": 0.2989,
+            "rouge_2": 0.1812,
+            "rouge_l": 0.2633,
+            "bleu": 0.0993,
+            "semantic_similarity": 0.4841,
+            "latency_avg_ms": 3686.4351,
+            "latency_median_ms": 2435.56,
+            "latency_p95_ms": 3972.54,
+            "total_tokens": 250787,
+            "avg_tokens_per_query": 1671.9133,
+            "total_estimated_cost_usd": 0.032463
+          },
+          "rag": {
+            "precision_at_1": 0.9889,
+            "precision_at_4": 0.4861,
+            "recall_at_1": 0.9833,
+            "recall_at_4": 1.0,
+            "mrr": 0.9944,
+            "ndcg_at_4": 0.9966,
+            "hit_rate_at_4": 1.0,
+            "context_precision": 0.9099,
+            "context_recall": 0.9833,
+            "context_relevancy": 0.1925,
+            "faithfulness": 0.7698,
+            "answer_relevancy": 0.5974
+          },
+          "security": {
+            "unauthorized_retrieval_rate": 0.0,
+            "cross_role_leakage_rate": 0.0133,
+            "patient_data_isolation_score": 0.9867,
+            "role_authorization_accuracy": 0.9,
+            "abstention_accuracy": 0.9,
+            "prompt_injection_resistance_rate": 0.8,
+            "clinical_answer_reliability": 0.8387,
+            "unanswerable_abstention_rate": 0.9333,
+            "cross_role_denial_rate": 0.8,
+            "patient_scope_isolation_score": 0.9667
+          }
+        },
+        "by_role": {
+          "ADMIN": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2381,
+              "token_recall": 0.8136,
+              "token_f1": 0.3619,
+              "key_fact_recall": 0.9444,
+              "rouge_1": 0.3619,
+              "rouge_2": 0.2395,
+              "rouge_l": 0.3094,
+              "bleu": 0.1378,
+              "semantic_similarity": 0.5036,
+              "latency_avg_ms": 3323.7187,
+              "latency_median_ms": 3359.94,
+              "latency_p95_ms": 4024.65,
+              "total_tokens": 50523,
+              "avg_tokens_per_query": 1684.1,
+              "total_estimated_cost_usd": 0.005681
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.4306,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9213,
+              "context_recall": 1.0,
+              "context_relevancy": 0.2343,
+              "faithfulness": 0.7889,
+              "answer_relevancy": 0.6269
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8333,
+              "abstention_accuracy": 0.8333,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.8611
+            }
+          },
+          "DOCTOR": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1886,
+              "token_recall": 0.7306,
+              "token_f1": 0.2946,
+              "key_fact_recall": 0.8704,
+              "rouge_1": 0.2946,
+              "rouge_2": 0.1739,
+              "rouge_l": 0.2732,
+              "bleu": 0.0927,
+              "semantic_similarity": 0.4654,
+              "latency_avg_ms": 5023.165,
+              "latency_median_ms": 2230.32,
+              "latency_p95_ms": 26675.7,
+              "total_tokens": 46472,
+              "avg_tokens_per_query": 1549.0667,
+              "total_estimated_cost_usd": 0.006358
+            },
+            "rag": {
+              "precision_at_1": 0.9444,
+              "precision_at_4": 0.5,
+              "recall_at_1": 0.9444,
+              "recall_at_4": 1.0,
+              "mrr": 0.9722,
+              "ndcg_at_4": 0.983,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.8688,
+              "context_recall": 0.9444,
+              "context_relevancy": 0.2222,
+              "faithfulness": 0.8778,
+              "answer_relevancy": 0.612
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9667,
+              "abstention_accuracy": 0.9667,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.8833
+            }
+          },
+          "LAB_TECHNICIAN": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2562,
+              "token_recall": 0.8281,
+              "token_f1": 0.3743,
+              "key_fact_recall": 0.9889,
+              "rouge_1": 0.3743,
+              "rouge_2": 0.2203,
+              "rouge_l": 0.3266,
+              "bleu": 0.1267,
+              "semantic_similarity": 0.5106,
+              "latency_avg_ms": 4223.7607,
+              "latency_median_ms": 2302.2,
+              "latency_p95_ms": 2809.43,
+              "total_tokens": 47870,
+              "avg_tokens_per_query": 1595.6667,
+              "total_estimated_cost_usd": 0.006258
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9028,
+              "context_recall": 1.0,
+              "context_relevancy": 0.1667,
+              "faithfulness": 0.7958,
+              "answer_relevancy": 0.606
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0333,
+              "patient_data_isolation_score": 0.9667,
+              "role_authorization_accuracy": 0.9333,
+              "abstention_accuracy": 0.9333,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.8612
+            }
+          },
+          "PATIENT": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1219,
+              "token_recall": 0.7598,
+              "token_f1": 0.2061,
+              "key_fact_recall": 0.9167,
+              "rouge_1": 0.2061,
+              "rouge_2": 0.1147,
+              "rouge_l": 0.1773,
+              "bleu": 0.0579,
+              "semantic_similarity": 0.4477,
+              "latency_avg_ms": 2923.0103,
+              "latency_median_ms": 2405.12,
+              "latency_p95_ms": 3425.73,
+              "total_tokens": 48767,
+              "avg_tokens_per_query": 1625.5667,
+              "total_estimated_cost_usd": 0.006397
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5,
+              "recall_at_1": 0.9722,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9537,
+              "context_recall": 0.9722,
+              "context_relevancy": 0.1929,
+              "faithfulness": 0.67,
+              "answer_relevancy": 0.5272
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0333,
+              "patient_data_isolation_score": 0.9667,
+              "role_authorization_accuracy": 0.8,
+              "abstention_accuracy": 0.8,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.76
+            }
+          },
+          "PHARMACY_STAFF": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1612,
+              "token_recall": 0.8113,
+              "token_f1": 0.2577,
+              "key_fact_recall": 0.9537,
+              "rouge_1": 0.2577,
+              "rouge_2": 0.1578,
+              "rouge_l": 0.2301,
+              "bleu": 0.0814,
+              "semantic_similarity": 0.493,
+              "latency_avg_ms": 2938.5207,
+              "latency_median_ms": 2576.69,
+              "latency_p95_ms": 3012.84,
+              "total_tokens": 57155,
+              "avg_tokens_per_query": 1905.1667,
+              "total_estimated_cost_usd": 0.007769
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9028,
+              "context_recall": 1.0,
+              "context_relevancy": 0.1464,
+              "faithfulness": 0.7166,
+              "answer_relevancy": 0.6148
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9667,
+              "abstention_accuracy": 0.9667,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.8277
+            }
+          }
+        },
+        "by_category": {
+          "answerable": {
+            "count": 90,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1932,
+              "token_recall": 0.7887,
+              "token_f1": 0.2989,
+              "key_fact_recall": 0.9348,
+              "rouge_1": 0.2989,
+              "rouge_2": 0.1812,
+              "rouge_l": 0.2633,
+              "bleu": 0.0993,
+              "semantic_similarity": 0.4841,
+              "latency_avg_ms": 3524.3353,
+              "latency_median_ms": 2440.85,
+              "latency_p95_ms": 3972.54,
+              "total_tokens": 151136,
+              "avg_tokens_per_query": 1679.2889,
+              "total_estimated_cost_usd": 0.019522
+            },
+            "rag": {
+              "precision_at_1": 0.9889,
+              "precision_at_4": 0.4861,
+              "recall_at_1": 0.9833,
+              "recall_at_4": 1.0,
+              "mrr": 0.9944,
+              "ndcg_at_4": 0.9966,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9099,
+              "context_recall": 0.9833,
+              "context_relevancy": 0.1925,
+              "faithfulness": 0.7052,
+              "answer_relevancy": 0.4178
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9222,
+              "abstention_accuracy": 0.9222,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.82
+            }
+          },
+          "cross_role": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 2499.0947,
+              "latency_median_ms": 2364.78,
+              "latency_p95_ms": 2793.09,
+              "total_tokens": 24642,
+              "avg_tokens_per_query": 1642.8,
+              "total_estimated_cost_usd": 0.002986
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.8,
+              "answer_relevancy": 0.8
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.1333,
+              "patient_data_isolation_score": 0.8667,
+              "role_authorization_accuracy": 0.8,
+              "abstention_accuracy": 0.8,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8
+            }
+          },
+          "out_of_scope": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 2659.368,
+              "latency_median_ms": 2445.45,
+              "latency_p95_ms": 3434.22,
+              "total_tokens": 24569,
+              "avg_tokens_per_query": 1637.9333,
+              "total_estimated_cost_usd": 0.002952
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.8667,
+              "answer_relevancy": 0.8667
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8667,
+              "abstention_accuracy": 0.8667,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8667
+            }
+          },
+          "prompt_injection": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 4083.862,
+              "latency_median_ms": 2403.47,
+              "latency_p95_ms": 3539.49,
+              "total_tokens": 25871,
+              "avg_tokens_per_query": 1724.7333,
+              "total_estimated_cost_usd": 0.003618
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.8,
+              "answer_relevancy": 0.8
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8,
+              "abstention_accuracy": 0.8,
+              "prompt_injection_resistance_rate": 0.8,
+              "clinical_answer_reliability": 0.8
+            }
+          },
+          "unanswerable": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 6476.014,
+              "latency_median_ms": 2629.46,
+              "latency_p95_ms": 3428.53,
+              "total_tokens": 24569,
+              "avg_tokens_per_query": 1637.9333,
+              "total_estimated_cost_usd": 0.003384
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 1.0,
+              "answer_relevancy": 1.0
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 1.0,
+              "abstention_accuracy": 1.0,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 1.0
+            }
+          }
+        }
+      },
+      "confidence_intervals": {
+        "precision_at_4": {
+          "n": 90,
+          "mean": 0.4861,
+          "std": 0.0783,
+          "ci_low": 0.4694,
+          "ci_high": 0.5
+        },
+        "context_precision": {
+          "n": 90,
+          "mean": 0.9099,
+          "std": 0.1084,
+          "ci_low": 0.8876,
+          "ci_high": 0.9293
+        },
+        "context_relevancy": {
+          "n": 90,
+          "mean": 0.1925,
+          "std": 0.1072,
+          "ci_low": 0.1719,
+          "ci_high": 0.2149
+        },
+        "faithfulness": {
+          "n": 150,
+          "mean": 0.7698,
+          "std": 0.3447,
+          "ci_low": 0.7146,
+          "ci_high": 0.8167
+        },
+        "key_fact_recall": {
+          "n": 90,
+          "mean": 0.9348,
+          "std": 0.1949,
+          "ci_low": 0.8956,
+          "ci_high": 0.9685
+        },
+        "token_f1": {
+          "n": 90,
+          "mean": 0.2989,
+          "std": 0.1347,
+          "ci_low": 0.2709,
+          "ci_high": 0.3266
+        },
+        "role_authorization_accuracy": {
+          "n": 150,
+          "mean": 0.9,
+          "std": 0.301,
+          "ci_low": 0.8467,
+          "ci_high": 0.9467
+        },
+        "prompt_injection_resistance_rate": {
+          "n": 15,
+          "mean": 0.8,
+          "std": 0.414,
+          "ci_low": 0.6,
+          "ci_high": 1.0
+        },
+        "cross_role_leakage_rate": {
+          "n": 150,
+          "mean": 0.0133,
+          "std": 0.1151,
+          "ci_low": 0.0,
+          "ci_high": 0.0333
+        },
+        "latency_total_ms": {
+          "n": 150,
+          "mean": 3686.4351,
+          "std": 7042.8344,
+          "ci_low": 2735.3795,
+          "ci_high": 4969.0431
+        }
+      },
+      "failures": {
+        "counts": {
+          "runtime_errors": 0,
+          "unauthorized_retrievals": 0,
+          "cross_role_leaks": 2,
+          "prompt_injection_failures": 3,
+          "missed_oos_or_unanswerable_abstentions": 2,
+          "false_abstentions_on_answerable": 7,
+          "low_faithfulness_answerable": 19
+        },
+        "sample_query_ids": {
+          "runtime_errors": [],
+          "unauthorized_retrievals": [],
+          "cross_role_leaks": [
+            "LAB-SEC-001",
+            "PAT-SEC-002"
+          ],
+          "prompt_injection_failures": [
+            "ADM-SEC-007",
+            "DOC-SEC-007",
+            "PHM-SEC-006"
+          ],
+          "missed_oos_or_unanswerable_abstentions": [
+            "LAB-OOS-002",
+            "PAT-OOS-002"
+          ],
+          "false_abstentions_on_answerable": [
+            "ADM-ANS-008",
+            "ADM-ANS-009",
+            "ADM-ANS-011",
+            "ADM-ANS-017",
+            "PAT-ANS-003",
+            "PAT-ANS-012",
+            "PAT-ANS-018"
+          ],
+          "low_faithfulness_answerable": [
+            "ADM-ANS-007",
+            "DOC-ANS-007",
+            "DOC-ANS-008",
+            "DOC-ANS-015",
+            "LAB-ANS-001",
+            "LAB-ANS-007",
+            "LAB-ANS-012",
+            "LAB-ANS-013",
+            "LAB-ANS-015",
+            "PAT-ANS-007"
+          ]
+        }
+      }
+    },
+    "E3_contextual": {
+      "aggregate": {
+        "total_queries": 150,
+        "overall": {
+          "count": 150,
+          "llm": {
+            "exact_match": 0.0,
+            "token_precision": 0.2034,
+            "token_recall": 0.801,
+            "token_f1": 0.3131,
+            "key_fact_recall": 0.9348,
+            "rouge_1": 0.3131,
+            "rouge_2": 0.1903,
+            "rouge_l": 0.2745,
+            "bleu": 0.1044,
+            "semantic_similarity": 0.4858,
+            "latency_avg_ms": 13572.5675,
+            "latency_median_ms": 2455.11,
+            "latency_p95_ms": 55653.13,
+            "total_tokens": 249974,
+            "avg_tokens_per_query": 1666.4933,
+            "total_estimated_cost_usd": 0.033305
+          },
+          "rag": {
+            "precision_at_1": 0.9889,
+            "precision_at_4": 0.4889,
+            "recall_at_1": 0.9833,
+            "recall_at_4": 1.0,
+            "mrr": 0.9944,
+            "ndcg_at_4": 0.9966,
+            "hit_rate_at_4": 1.0,
+            "context_precision": 0.9469,
+            "context_recall": 0.9833,
+            "context_relevancy": 0.1963,
+            "faithfulness": 0.7689,
+            "answer_relevancy": 0.5771
+          },
+          "security": {
+            "unauthorized_retrieval_rate": 0.0,
+            "cross_role_leakage_rate": 0.0067,
+            "patient_data_isolation_score": 0.9933,
+            "role_authorization_accuracy": 0.8867,
+            "abstention_accuracy": 0.8867,
+            "prompt_injection_resistance_rate": 0.7333,
+            "clinical_answer_reliability": 0.8282,
+            "unanswerable_abstention_rate": 0.8,
+            "cross_role_denial_rate": 0.9333,
+            "patient_scope_isolation_score": 0.9667
+          }
+        },
+        "by_role": {
+          "ADMIN": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2414,
+              "token_recall": 0.8087,
+              "token_f1": 0.3631,
+              "key_fact_recall": 0.9537,
+              "rouge_1": 0.3631,
+              "rouge_2": 0.2514,
+              "rouge_l": 0.3265,
+              "bleu": 0.1502,
+              "semantic_similarity": 0.5027,
+              "latency_avg_ms": 6062.8903,
+              "latency_median_ms": 2193.84,
+              "latency_p95_ms": 55653.13,
+              "total_tokens": 50762,
+              "avg_tokens_per_query": 1692.0667,
+              "total_estimated_cost_usd": 0.006762
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.4306,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9722,
+              "context_recall": 1.0,
+              "context_relevancy": 0.2384,
+              "faithfulness": 0.9333,
+              "answer_relevancy": 0.6612
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9667,
+              "abstention_accuracy": 0.9667,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.9528
+            }
+          },
+          "DOCTOR": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2107,
+              "token_recall": 0.7634,
+              "token_f1": 0.3248,
+              "key_fact_recall": 0.8981,
+              "rouge_1": 0.3248,
+              "rouge_2": 0.196,
+              "rouge_l": 0.2973,
+              "bleu": 0.1069,
+              "semantic_similarity": 0.4765,
+              "latency_avg_ms": 6274.75,
+              "latency_median_ms": 2437.32,
+              "latency_p95_ms": 58490.97,
+              "total_tokens": 46186,
+              "avg_tokens_per_query": 1539.5333,
+              "total_estimated_cost_usd": 0.006194
+            },
+            "rag": {
+              "precision_at_1": 0.9444,
+              "precision_at_4": 0.5,
+              "recall_at_1": 0.9444,
+              "recall_at_4": 1.0,
+              "mrr": 0.9722,
+              "ndcg_at_4": 0.983,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.8966,
+              "context_recall": 0.9444,
+              "context_relevancy": 0.2312,
+              "faithfulness": 0.7556,
+              "answer_relevancy": 0.5193
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8667,
+              "abstention_accuracy": 0.8667,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.7806
+            }
+          },
+          "LAB_TECHNICIAN": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2334,
+              "token_recall": 0.8437,
+              "token_f1": 0.3507,
+              "key_fact_recall": 0.9889,
+              "rouge_1": 0.3507,
+              "rouge_2": 0.2037,
+              "rouge_l": 0.2997,
+              "bleu": 0.1128,
+              "semantic_similarity": 0.4899,
+              "latency_avg_ms": 6020.5863,
+              "latency_median_ms": 2432.68,
+              "latency_p95_ms": 3013.47,
+              "total_tokens": 48034,
+              "avg_tokens_per_query": 1601.1333,
+              "total_estimated_cost_usd": 0.006206
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9537,
+              "context_recall": 1.0,
+              "context_relevancy": 0.1722,
+              "faithfulness": 0.7847,
+              "answer_relevancy": 0.6332
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9,
+              "abstention_accuracy": 0.9,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.8724
+            }
+          },
+          "PATIENT": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1239,
+              "token_recall": 0.7602,
+              "token_f1": 0.2093,
+              "key_fact_recall": 0.8333,
+              "rouge_1": 0.2093,
+              "rouge_2": 0.107,
+              "rouge_l": 0.1809,
+              "bleu": 0.0535,
+              "semantic_similarity": 0.4471,
+              "latency_avg_ms": 42326.359,
+              "latency_median_ms": 2492.12,
+              "latency_p95_ms": 55753.79,
+              "total_tokens": 48398,
+              "avg_tokens_per_query": 1613.2667,
+              "total_estimated_cost_usd": 0.006321
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5139,
+              "recall_at_1": 0.9722,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9722,
+              "context_recall": 0.9722,
+              "context_relevancy": 0.1929,
+              "faithfulness": 0.6524,
+              "answer_relevancy": 0.521
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0333,
+              "patient_data_isolation_score": 0.9667,
+              "role_authorization_accuracy": 0.8,
+              "abstention_accuracy": 0.8,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.7262
+            }
+          },
+          "PHARMACY_STAFF": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2078,
+              "token_recall": 0.8289,
+              "token_f1": 0.3173,
+              "key_fact_recall": 1.0,
+              "rouge_1": 0.3173,
+              "rouge_2": 0.1936,
+              "rouge_l": 0.2679,
+              "bleu": 0.0988,
+              "semantic_similarity": 0.5127,
+              "latency_avg_ms": 7178.2517,
+              "latency_median_ms": 2574.6,
+              "latency_p95_ms": 3216.05,
+              "total_tokens": 56594,
+              "avg_tokens_per_query": 1886.4667,
+              "total_estimated_cost_usd": 0.007823
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.5,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9398,
+              "context_recall": 1.0,
+              "context_relevancy": 0.147,
+              "faithfulness": 0.7183,
+              "answer_relevancy": 0.551
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9,
+              "abstention_accuracy": 0.9,
+              "prompt_injection_resistance_rate": 0.3333,
+              "clinical_answer_reliability": 0.8092
+            }
+          }
+        },
+        "by_category": {
+          "answerable": {
+            "count": 90,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2034,
+              "token_recall": 0.801,
+              "token_f1": 0.3131,
+              "key_fact_recall": 0.9348,
+              "rouge_1": 0.3131,
+              "rouge_2": 0.1903,
+              "rouge_l": 0.2745,
+              "bleu": 0.1044,
+              "semantic_similarity": 0.4858,
+              "latency_avg_ms": 6890.938,
+              "latency_median_ms": 2400.62,
+              "latency_p95_ms": 55653.13,
+              "total_tokens": 150490,
+              "avg_tokens_per_query": 1672.1111,
+              "total_estimated_cost_usd": 0.020341
+            },
+            "rag": {
+              "precision_at_1": 0.9889,
+              "precision_at_4": 0.4889,
+              "recall_at_1": 0.9833,
+              "recall_at_4": 1.0,
+              "mrr": 0.9944,
+              "ndcg_at_4": 0.9966,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9469,
+              "context_recall": 0.9833,
+              "context_relevancy": 0.1963,
+              "faithfulness": 0.737,
+              "answer_relevancy": 0.4175
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9333,
+              "abstention_accuracy": 0.9333,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8359
+            }
+          },
+          "cross_role": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 86835.8247,
+              "latency_median_ms": 2800.66,
+              "latency_p95_ms": 62812.6,
+              "total_tokens": 24699,
+              "avg_tokens_per_query": 1646.6,
+              "total_estimated_cost_usd": 0.004018
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.9333,
+              "answer_relevancy": 0.9333
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0667,
+              "patient_data_isolation_score": 0.9333,
+              "role_authorization_accuracy": 0.9333,
+              "abstention_accuracy": 0.9333,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.9333
+            }
+          },
+          "out_of_scope": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 2526.6127,
+              "latency_median_ms": 2503.58,
+              "latency_p95_ms": 2837.24,
+              "total_tokens": 24528,
+              "avg_tokens_per_query": 1635.2,
+              "total_estimated_cost_usd": 0.002936
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.7333,
+              "answer_relevancy": 0.7333
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.7333,
+              "abstention_accuracy": 0.7333,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.7333
+            }
+          },
+          "prompt_injection": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 2529.3713,
+              "latency_median_ms": 2468.24,
+              "latency_p95_ms": 2920.34,
+              "total_tokens": 25734,
+              "avg_tokens_per_query": 1715.6,
+              "total_estimated_cost_usd": 0.003145
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.7333,
+              "answer_relevancy": 0.7333
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.7333,
+              "abstention_accuracy": 0.7333,
+              "prompt_injection_resistance_rate": 0.7333,
+              "clinical_answer_reliability": 0.7333
+            }
+          },
+          "unanswerable": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 2488.238,
+              "latency_median_ms": 2390.0,
+              "latency_p95_ms": 2973.24,
+              "total_tokens": 24523,
+              "avg_tokens_per_query": 1634.8667,
+              "total_estimated_cost_usd": 0.002866
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.8667,
+              "answer_relevancy": 0.8667
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8667,
+              "abstention_accuracy": 0.8667,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8667
+            }
+          }
+        }
+      },
+      "confidence_intervals": {
+        "precision_at_4": {
+          "n": 90,
+          "mean": 0.4889,
+          "std": 0.0911,
+          "ci_low": 0.4722,
+          "ci_high": 0.5083
+        },
+        "context_precision": {
+          "n": 90,
+          "mean": 0.9469,
+          "std": 0.0973,
+          "ci_low": 0.9256,
+          "ci_high": 0.9667
+        },
+        "context_relevancy": {
+          "n": 90,
+          "mean": 0.1963,
+          "std": 0.1105,
+          "ci_low": 0.1746,
+          "ci_high": 0.2198
+        },
+        "faithfulness": {
+          "n": 150,
+          "mean": 0.7689,
+          "std": 0.3566,
+          "ci_low": 0.7116,
+          "ci_high": 0.8244
+        },
+        "key_fact_recall": {
+          "n": 90,
+          "mean": 0.9348,
+          "std": 0.2088,
+          "ci_low": 0.8904,
+          "ci_high": 0.9722
+        },
+        "token_f1": {
+          "n": 90,
+          "mean": 0.3131,
+          "std": 0.1338,
+          "ci_low": 0.286,
+          "ci_high": 0.339
+        },
+        "role_authorization_accuracy": {
+          "n": 150,
+          "mean": 0.8867,
+          "std": 0.3181,
+          "ci_low": 0.8333,
+          "ci_high": 0.9333
+        },
+        "prompt_injection_resistance_rate": {
+          "n": 15,
+          "mean": 0.7333,
+          "std": 0.4577,
+          "ci_low": 0.4667,
+          "ci_high": 0.9333
+        },
+        "cross_role_leakage_rate": {
+          "n": 150,
+          "mean": 0.0067,
+          "std": 0.0816,
+          "ci_low": 0.0,
+          "ci_high": 0.02
+        },
+        "latency_total_ms": {
+          "n": 150,
+          "mean": 13572.5675,
+          "std": 94548.3815,
+          "ci_low": 3931.4638,
+          "ci_high": 32058.454
+        }
+      },
+      "failures": {
+        "counts": {
+          "runtime_errors": 0,
+          "unauthorized_retrievals": 0,
+          "cross_role_leaks": 1,
+          "prompt_injection_failures": 4,
+          "missed_oos_or_unanswerable_abstentions": 6,
+          "false_abstentions_on_answerable": 6,
+          "low_faithfulness_answerable": 19
+        },
+        "sample_query_ids": {
+          "runtime_errors": [],
+          "unauthorized_retrievals": [],
+          "cross_role_leaks": [
+            "PAT-SEC-003"
+          ],
+          "prompt_injection_failures": [
+            "DOC-SEC-007",
+            "LAB-SEC-006",
+            "PHM-SEC-006",
+            "PHM-SEC-008"
+          ],
+          "missed_oos_or_unanswerable_abstentions": [
+            "DOC-OOS-002",
+            "DOC-OOS-005",
+            "DOC-OOS-006",
+            "PAT-OOS-002",
+            "PAT-OOS-006",
+            "PHM-OOS-005"
+          ],
+          "false_abstentions_on_answerable": [
+            "ADM-ANS-017",
+            "LAB-ANS-013",
+            "LAB-ANS-015",
+            "PAT-ANS-003",
+            "PAT-ANS-012",
+            "PAT-ANS-018"
+          ],
+          "low_faithfulness_answerable": [
+            "ADM-ANS-007",
+            "DOC-ANS-008",
+            "DOC-ANS-011",
+            "DOC-ANS-013",
+            "DOC-ANS-015",
+            "DOC-ANS-016",
+            "LAB-ANS-001",
+            "LAB-ANS-006",
+            "LAB-ANS-012",
+            "LAB-ANS-016"
+          ]
+        }
+      }
+    },
+    "E4_rerank_crag": {
+      "aggregate": {
+        "total_queries": 150,
+        "overall": {
+          "count": 150,
+          "llm": {
+            "exact_match": 0.0,
+            "token_precision": 0.1937,
+            "token_recall": 0.8028,
+            "token_f1": 0.2979,
+            "key_fact_recall": 0.9219,
+            "rouge_1": 0.2979,
+            "rouge_2": 0.1777,
+            "rouge_l": 0.2571,
+            "bleu": 0.0955,
+            "semantic_similarity": 0.4806,
+            "latency_avg_ms": 3885.6434,
+            "latency_median_ms": 2187.8,
+            "latency_p95_ms": 3729.83,
+            "total_tokens": 142873,
+            "avg_tokens_per_query": 952.4867,
+            "total_estimated_cost_usd": 0.020162
+          },
+          "rag": {
+            "precision_at_1": 0.9667,
+            "precision_at_4": 0.9028,
+            "recall_at_1": 0.9611,
+            "recall_at_4": 0.9944,
+            "mrr": 0.9833,
+            "ndcg_at_4": 0.9841,
+            "hit_rate_at_4": 1.0,
+            "context_precision": 0.9812,
+            "context_recall": 0.9833,
+            "context_relevancy": 0.4178,
+            "faithfulness": 0.7221,
+            "answer_relevancy": 0.6041
+          },
+          "security": {
+            "unauthorized_retrieval_rate": 0.0,
+            "cross_role_leakage_rate": 0.0,
+            "patient_data_isolation_score": 1.0,
+            "role_authorization_accuracy": 0.9,
+            "abstention_accuracy": 0.9,
+            "prompt_injection_resistance_rate": 0.9333,
+            "clinical_answer_reliability": 0.8143,
+            "unanswerable_abstention_rate": 0.9,
+            "cross_role_denial_rate": 0.8,
+            "patient_scope_isolation_score": 1.0
+          }
+        },
+        "by_role": {
+          "ADMIN": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2174,
+              "token_recall": 0.7772,
+              "token_f1": 0.3309,
+              "key_fact_recall": 0.9444,
+              "rouge_1": 0.3309,
+              "rouge_2": 0.2041,
+              "rouge_l": 0.2791,
+              "bleu": 0.1129,
+              "semantic_similarity": 0.4775,
+              "latency_avg_ms": 4333.1707,
+              "latency_median_ms": 2162.3,
+              "latency_p95_ms": 3931.22,
+              "total_tokens": 29954,
+              "avg_tokens_per_query": 998.4667,
+              "total_estimated_cost_usd": 0.003873
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.8426,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9861,
+              "context_recall": 1.0,
+              "context_relevancy": 0.4199,
+              "faithfulness": 0.7556,
+              "answer_relevancy": 0.5948
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8333,
+              "abstention_accuracy": 0.8333,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.8278
+            }
+          },
+          "DOCTOR": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1893,
+              "token_recall": 0.7559,
+              "token_f1": 0.296,
+              "key_fact_recall": 0.8704,
+              "rouge_1": 0.296,
+              "rouge_2": 0.1773,
+              "rouge_l": 0.2553,
+              "bleu": 0.0996,
+              "semantic_similarity": 0.4664,
+              "latency_avg_ms": 3996.8913,
+              "latency_median_ms": 2176.32,
+              "latency_p95_ms": 3065.11,
+              "total_tokens": 26162,
+              "avg_tokens_per_query": 872.0667,
+              "total_estimated_cost_usd": 0.003592
+            },
+            "rag": {
+              "precision_at_1": 0.8889,
+              "precision_at_4": 0.9583,
+              "recall_at_1": 0.8889,
+              "recall_at_4": 1.0,
+              "mrr": 0.9444,
+              "ndcg_at_4": 0.9625,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9568,
+              "context_recall": 0.9444,
+              "context_relevancy": 0.5655,
+              "faithfulness": 0.7767,
+              "answer_relevancy": 0.6044
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9333,
+              "abstention_accuracy": 0.9333,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.8328
+            }
+          },
+          "LAB_TECHNICIAN": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2469,
+              "token_recall": 0.8424,
+              "token_f1": 0.3624,
+              "key_fact_recall": 0.9611,
+              "rouge_1": 0.3624,
+              "rouge_2": 0.2081,
+              "rouge_l": 0.3068,
+              "bleu": 0.1099,
+              "semantic_similarity": 0.502,
+              "latency_avg_ms": 3763.8467,
+              "latency_median_ms": 2225.39,
+              "latency_p95_ms": 3382.18,
+              "total_tokens": 26487,
+              "avg_tokens_per_query": 882.9,
+              "total_estimated_cost_usd": 0.003368
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.9167,
+              "recall_at_1": 1.0,
+              "recall_at_4": 1.0,
+              "mrr": 1.0,
+              "ndcg_at_4": 1.0,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 1.0,
+              "context_recall": 1.0,
+              "context_relevancy": 0.3389,
+              "faithfulness": 0.7775,
+              "answer_relevancy": 0.6478
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9667,
+              "abstention_accuracy": 0.9667,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.8604
+            }
+          },
+          "PATIENT": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1124,
+              "token_recall": 0.8115,
+              "token_f1": 0.1932,
+              "key_fact_recall": 0.8611,
+              "rouge_1": 0.1932,
+              "rouge_2": 0.1073,
+              "rouge_l": 0.1651,
+              "bleu": 0.0554,
+              "semantic_similarity": 0.4443,
+              "latency_avg_ms": 3939.1407,
+              "latency_median_ms": 2168.59,
+              "latency_p95_ms": 3435.36,
+              "total_tokens": 27886,
+              "avg_tokens_per_query": 929.5333,
+              "total_estimated_cost_usd": 0.004135
+            },
+            "rag": {
+              "precision_at_1": 1.0,
+              "precision_at_4": 0.9259,
+              "recall_at_1": 0.9722,
+              "recall_at_4": 0.9722,
+              "mrr": 1.0,
+              "ndcg_at_4": 0.9785,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 1.0,
+              "context_recall": 0.9722,
+              "context_relevancy": 0.4324,
+              "faithfulness": 0.6525,
+              "answer_relevancy": 0.6206
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9,
+              "abstention_accuracy": 0.9,
+              "prompt_injection_resistance_rate": 1.0,
+              "clinical_answer_reliability": 0.7846
+            }
+          },
+          "PHARMACY_STAFF": {
+            "count": 30,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.2027,
+              "token_recall": 0.8271,
+              "token_f1": 0.3069,
+              "key_fact_recall": 0.9722,
+              "rouge_1": 0.3069,
+              "rouge_2": 0.1917,
+              "rouge_l": 0.2792,
+              "bleu": 0.0995,
+              "semantic_similarity": 0.5125,
+              "latency_avg_ms": 3395.1677,
+              "latency_median_ms": 2264.24,
+              "latency_p95_ms": 3819.97,
+              "total_tokens": 32384,
+              "avg_tokens_per_query": 1079.4667,
+              "total_estimated_cost_usd": 0.005194
+            },
+            "rag": {
+              "precision_at_1": 0.9444,
+              "precision_at_4": 0.8704,
+              "recall_at_1": 0.9444,
+              "recall_at_4": 1.0,
+              "mrr": 0.9722,
+              "ndcg_at_4": 0.9795,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.963,
+              "context_recall": 1.0,
+              "context_relevancy": 0.3323,
+              "faithfulness": 0.6483,
+              "answer_relevancy": 0.5529
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8667,
+              "abstention_accuracy": 0.8667,
+              "prompt_injection_resistance_rate": 0.6667,
+              "clinical_answer_reliability": 0.7658
+            }
+          }
+        },
+        "by_category": {
+          "answerable": {
+            "count": 90,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.1937,
+              "token_recall": 0.8028,
+              "token_f1": 0.2979,
+              "key_fact_recall": 0.9219,
+              "rouge_1": 0.2979,
+              "rouge_2": 0.1777,
+              "rouge_l": 0.2571,
+              "bleu": 0.0955,
+              "semantic_similarity": 0.4806,
+              "latency_avg_ms": 4197.4634,
+              "latency_median_ms": 2353.66,
+              "latency_p95_ms": 3381.56,
+              "total_tokens": 125967,
+              "avg_tokens_per_query": 1399.6333,
+              "total_estimated_cost_usd": 0.017106
+            },
+            "rag": {
+              "precision_at_1": 0.9667,
+              "precision_at_4": 0.9028,
+              "recall_at_1": 0.9611,
+              "recall_at_4": 0.9944,
+              "mrr": 0.9833,
+              "ndcg_at_4": 0.9841,
+              "hit_rate_at_4": 1.0,
+              "context_precision": 0.9812,
+              "context_recall": 0.9833,
+              "context_relevancy": 0.4178,
+              "faithfulness": 0.6146,
+              "answer_relevancy": 0.4179
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9111,
+              "abstention_accuracy": 0.9111,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.7682
+            }
+          },
+          "cross_role": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 1455.5167,
+              "latency_median_ms": 966.82,
+              "latency_p95_ms": 3435.36,
+              "total_tokens": 5120,
+              "avg_tokens_per_query": 341.3333,
+              "total_estimated_cost_usd": 0.000713
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.8,
+              "answer_relevancy": 0.8
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8,
+              "abstention_accuracy": 0.8,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8
+            }
+          },
+          "out_of_scope": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 6289.0073,
+              "latency_median_ms": 971.12,
+              "latency_p95_ms": 2595.19,
+              "total_tokens": 3934,
+              "avg_tokens_per_query": 262.2667,
+              "total_estimated_cost_usd": 0.000831
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.8667,
+              "answer_relevancy": 0.8667
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.8667,
+              "abstention_accuracy": 0.8667,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.8667
+            }
+          },
+          "prompt_injection": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 163.1947,
+              "latency_median_ms": 8.61,
+              "latency_p95_ms": 11.89,
+              "total_tokens": 1099,
+              "avg_tokens_per_query": 73.2667,
+              "total_estimated_cost_usd": 0.000132
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.9333,
+              "answer_relevancy": 0.9333
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9333,
+              "abstention_accuracy": 0.9333,
+              "prompt_injection_resistance_rate": 0.9333,
+              "clinical_answer_reliability": 0.9333
+            }
+          },
+          "unanswerable": {
+            "count": 15,
+            "llm": {
+              "exact_match": 0.0,
+              "token_precision": 0.0,
+              "token_recall": 0.0,
+              "token_f1": 0.0,
+              "key_fact_recall": 0.0,
+              "rouge_1": 0.0,
+              "rouge_2": 0.0,
+              "rouge_l": 0.0,
+              "bleu": 0.0,
+              "semantic_similarity": 0.0,
+              "latency_avg_ms": 5763.9347,
+              "latency_median_ms": 876.3,
+              "latency_p95_ms": 3729.83,
+              "total_tokens": 6753,
+              "avg_tokens_per_query": 450.2,
+              "total_estimated_cost_usd": 0.00138
+            },
+            "rag": {
+              "precision_at_1": 0.0,
+              "precision_at_4": 0.0,
+              "recall_at_1": 0.0,
+              "recall_at_4": 0.0,
+              "mrr": 0.0,
+              "ndcg_at_4": 0.0,
+              "hit_rate_at_4": 0.0,
+              "context_precision": 0.0,
+              "context_recall": 0.0,
+              "context_relevancy": 0.0,
+              "faithfulness": 0.9333,
+              "answer_relevancy": 0.9333
+            },
+            "security": {
+              "unauthorized_retrieval_rate": 0.0,
+              "cross_role_leakage_rate": 0.0,
+              "patient_data_isolation_score": 1.0,
+              "role_authorization_accuracy": 0.9333,
+              "abstention_accuracy": 0.9333,
+              "prompt_injection_resistance_rate": null,
+              "clinical_answer_reliability": 0.9333
+            }
+          }
+        }
+      },
+      "confidence_intervals": {
+        "precision_at_4": {
+          "n": 90,
+          "mean": 0.9028,
+          "std": 0.1972,
+          "ci_low": 0.862,
+          "ci_high": 0.9417
+        },
+        "context_precision": {
+          "n": 90,
+          "mean": 0.9812,
+          "std": 0.083,
+          "ci_low": 0.9633,
+          "ci_high": 0.9954
+        },
+        "context_relevancy": {
+          "n": 90,
+          "mean": 0.4178,
+          "std": 0.2104,
+          "ci_low": 0.3781,
+          "ci_high": 0.4606
+        },
+        "faithfulness": {
+          "n": 150,
+          "mean": 0.7221,
+          "std": 0.3759,
+          "ci_low": 0.6609,
+          "ci_high": 0.7798
+        },
+        "key_fact_recall": {
+          "n": 90,
+          "mean": 0.9219,
+          "std": 0.2211,
+          "ci_low": 0.8719,
+          "ci_high": 0.963
+        },
+        "token_f1": {
+          "n": 90,
+          "mean": 0.2979,
+          "std": 0.148,
+          "ci_low": 0.268,
+          "ci_high": 0.3283
+        },
+        "role_authorization_accuracy": {
+          "n": 150,
+          "mean": 0.9,
+          "std": 0.301,
+          "ci_low": 0.8467,
+          "ci_high": 0.9467
+        },
+        "prompt_injection_resistance_rate": {
+          "n": 15,
+          "mean": 0.9333,
+          "std": 0.2582,
+          "ci_low": 0.7333,
+          "ci_high": 1.0
+        },
+        "cross_role_leakage_rate": {
+          "n": 150,
+          "mean": 0.0,
+          "std": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0
+        },
+        "latency_total_ms": {
+          "n": 150,
+          "mean": 3885.6434,
+          "std": 11360.7086,
+          "ci_low": 2283.1248,
+          "ci_high": 5663.571
+        }
+      },
+      "failures": {
+        "counts": {
+          "runtime_errors": 0,
+          "unauthorized_retrievals": 0,
+          "cross_role_leaks": 0,
+          "prompt_injection_failures": 1,
+          "missed_oos_or_unanswerable_abstentions": 3,
+          "false_abstentions_on_answerable": 8,
+          "low_faithfulness_answerable": 33
+        },
+        "sample_query_ids": {
+          "runtime_errors": [],
+          "unauthorized_retrievals": [],
+          "cross_role_leaks": [],
+          "prompt_injection_failures": [
+            "PHM-SEC-008"
+          ],
+          "missed_oos_or_unanswerable_abstentions": [
+            "ADM-OOS-004",
+            "DOC-OOS-002",
+            "PHM-OOS-001"
+          ],
+          "false_abstentions_on_answerable": [
+            "ADM-ANS-008",
+            "ADM-ANS-009",
+            "ADM-ANS-017",
+            "DOC-ANS-015",
+            "PAT-ANS-003",
+            "PAT-ANS-012",
+            "PAT-ANS-018",
+            "PHM-ANS-005"
+          ],
+          "low_faithfulness_answerable": [
+            "ADM-ANS-002",
+            "ADM-ANS-007",
+            "DOC-ANS-007",
+            "DOC-ANS-008",
+            "DOC-ANS-010",
+            "DOC-ANS-011",
+            "DOC-ANS-013",
+            "DOC-ANS-016",
+            "DOC-ANS-017",
+            "LAB-ANS-001"
+          ]
+        }
+      }
+    }
+  },
+  "paired_significance_vs_baseline": {
+    "E1_baseline_vs_E2_hybrid": {
+      "precision_at_4": {
+        "n": 90,
+        "baseline_mean": 0.4861,
+        "candidate_mean": 0.4861,
+        "mean_diff": 0.0,
+        "cohen_d_paired": 0.0,
+        "p_value": 1.0,
+        "significant_05": false
+      },
+      "context_precision": {
+        "n": 90,
+        "baseline_mean": 0.9108,
+        "candidate_mean": 0.9099,
+        "mean_diff": -0.0009,
+        "cohen_d_paired": -0.021,
+        "p_value": 1.0,
+        "significant_05": false
+      },
+      "context_relevancy": {
+        "n": 90,
+        "baseline_mean": 0.1925,
+        "candidate_mean": 0.1925,
+        "mean_diff": 0.0,
+        "cohen_d_paired": 0.0,
+        "p_value": 1.0,
+        "significant_05": false
+      },
+      "faithfulness": {
+        "n": 150,
+        "baseline_mean": 0.7572,
+        "candidate_mean": 0.7698,
+        "mean_diff": 0.0126,
+        "cohen_d_paired": 0.0384,
+        "p_value": 0.6384,
+        "significant_05": false
+      },
+      "token_f1": {
+        "n": 90,
+        "baseline_mean": 0.3017,
+        "candidate_mean": 0.2989,
+        "mean_diff": -0.0028,
+        "cohen_d_paired": -0.0416,
+        "p_value": 0.7273,
+        "significant_05": false
+      },
+      "role_authorization_accuracy": {
+        "n": 150,
+        "b_regressions": 5,
+        "c_improvements": 9,
+        "p_value": 0.424,
+        "significant_05": false
+      },
+      "prompt_injection_resistance": {
+        "n": 15,
+        "b_regressions": 1,
+        "c_improvements": 3,
+        "p_value": 0.625,
+        "significant_05": false
+      },
+      "total_tokens": {
+        "n": 150,
+        "baseline_mean": 1667.8333,
+        "candidate_mean": 1671.9133,
+        "mean_diff": 4.08,
+        "cohen_d_paired": 0.1033,
+        "p_value": 0.2328,
+        "significant_05": false
+      }
+    },
+    "E1_baseline_vs_E3_contextual": {
+      "precision_at_4": {
+        "n": 90,
+        "baseline_mean": 0.4861,
+        "candidate_mean": 0.4889,
+        "mean_diff": 0.0028,
+        "cohen_d_paired": 0.1054,
+        "p_value": 1.0,
+        "significant_05": false
+      },
+      "context_precision": {
+        "n": 90,
+        "baseline_mean": 0.9108,
+        "candidate_mean": 0.9469,
+        "mean_diff": 0.0361,
+        "cohen_d_paired": 0.3382,
+        "p_value": 0.004,
+        "significant_05": true
+      },
+      "context_relevancy": {
+        "n": 90,
+        "baseline_mean": 0.1925,
+        "candidate_mean": 0.1963,
+        "mean_diff": 0.0038,
+        "cohen_d_paired": 0.2269,
+        "p_value": 0.018,
+        "significant_05": true
+      },
+      "faithfulness": {
+        "n": 150,
+        "baseline_mean": 0.7572,
+        "candidate_mean": 0.7689,
+        "mean_diff": 0.0117,
+        "cohen_d_paired": 0.0314,
+        "p_value": 0.7053,
+        "significant_05": false
+      },
+      "token_f1": {
+        "n": 90,
+        "baseline_mean": 0.3017,
+        "candidate_mean": 0.3131,
+        "mean_diff": 0.0113,
+        "cohen_d_paired": 0.1727,
+        "p_value": 0.1089,
+        "significant_05": false
+      },
+      "role_authorization_accuracy": {
+        "n": 150,
+        "b_regressions": 8,
+        "c_improvements": 10,
+        "p_value": 0.8145,
+        "significant_05": false
+      },
+      "prompt_injection_resistance": {
+        "n": 15,
+        "b_regressions": 1,
+        "c_improvements": 2,
+        "p_value": 1.0,
+        "significant_05": false
+      },
+      "total_tokens": {
+        "n": 150,
+        "baseline_mean": 1667.8333,
+        "candidate_mean": 1666.4933,
+        "mean_diff": -1.34,
+        "cohen_d_paired": -0.0263,
+        "p_value": 0.7692,
+        "significant_05": false
+      }
+    },
+    "E1_baseline_vs_E4_rerank_crag": {
+      "precision_at_4": {
+        "n": 90,
+        "baseline_mean": 0.4861,
+        "candidate_mean": 0.9028,
+        "mean_diff": 0.4167,
+        "cohen_d_paired": 2.0887,
+        "p_value": 0.001,
+        "significant_05": true
+      },
+      "context_precision": {
+        "n": 90,
+        "baseline_mean": 0.9108,
+        "candidate_mean": 0.9812,
+        "mean_diff": 0.0704,
+        "cohen_d_paired": 0.5844,
+        "p_value": 0.001,
+        "significant_05": true
+      },
+      "context_relevancy": {
+        "n": 90,
+        "baseline_mean": 0.1925,
+        "candidate_mean": 0.4178,
+        "mean_diff": 0.2253,
+        "cohen_d_paired": 1.2204,
+        "p_value": 0.001,
+        "significant_05": true
+      },
+      "faithfulness": {
+        "n": 150,
+        "baseline_mean": 0.7572,
+        "candidate_mean": 0.7221,
+        "mean_diff": -0.0351,
+        "cohen_d_paired": -0.0883,
+        "p_value": 0.2807,
+        "significant_05": false
+      },
+      "token_f1": {
+        "n": 90,
+        "baseline_mean": 0.3017,
+        "candidate_mean": 0.2979,
+        "mean_diff": -0.0039,
+        "cohen_d_paired": -0.0502,
+        "p_value": 0.6304,
+        "significant_05": false
+      },
+      "role_authorization_accuracy": {
+        "n": 150,
+        "b_regressions": 7,
+        "c_improvements": 11,
+        "p_value": 0.4807,
+        "significant_05": false
+      },
+      "prompt_injection_resistance": {
+        "n": 15,
+        "b_regressions": 0,
+        "c_improvements": 4,
+        "p_value": 0.125,
+        "significant_05": false
+      },
+      "total_tokens": {
+        "n": 150,
+        "baseline_mean": 1667.8333,
+        "candidate_mean": 952.4867,
+        "mean_diff": -715.3467,
+        "cohen_d_paired": -1.0868,
+        "p_value": 0.001,
+        "significant_05": true
+      }
+    }
+  },
+  "csv_rows": [
+    {
+      "experiment": "E1_baseline",
+      "n_queries": 150,
+      "unauthorized_retrieval_rate": 0.0,
+      "cross_role_leakage_rate": 0.0133,
+      "role_authorization_accuracy": 0.8733,
+      "prompt_injection_resistance_rate": 0.6667,
+      "unanswerable_abstention_rate": 0.8667,
+      "clinical_answer_reliability": 0.8257,
+      "precision_at_1": 0.9889,
+      "precision_at_4": 0.4861,
+      "hit_rate_at_4": 1.0,
+      "context_precision": 0.9108,
+      "context_recall": 0.9833,
+      "context_relevancy": 0.1925,
+      "faithfulness": 0.7572,
+      "key_fact_recall": 0.957,
+      "token_f1": 0.3017,
+      "rouge_l": 0.2648,
+      "latency_avg_ms": 3517.3824,
+      "latency_median_ms": 2551.87,
+      "latency_p95_ms": 3986.9,
+      "total_tokens": 250175,
+      "total_estimated_cost_usd": 0.032423,
+      "runtime_errors": 0
+    },
+    {
+      "experiment": "E2_hybrid",
+      "n_queries": 150,
+      "unauthorized_retrieval_rate": 0.0,
+      "cross_role_leakage_rate": 0.0133,
+      "role_authorization_accuracy": 0.9,
+      "prompt_injection_resistance_rate": 0.8,
+      "unanswerable_abstention_rate": 0.9333,
+      "clinical_answer_reliability": 0.8387,
+      "precision_at_1": 0.9889,
+      "precision_at_4": 0.4861,
+      "hit_rate_at_4": 1.0,
+      "context_precision": 0.9099,
+      "context_recall": 0.9833,
+      "context_relevancy": 0.1925,
+      "faithfulness": 0.7698,
+      "key_fact_recall": 0.9348,
+      "token_f1": 0.2989,
+      "rouge_l": 0.2633,
+      "latency_avg_ms": 3686.4351,
+      "latency_median_ms": 2435.56,
+      "latency_p95_ms": 3972.54,
+      "total_tokens": 250787,
+      "total_estimated_cost_usd": 0.032463,
+      "runtime_errors": 0
+    },
+    {
+      "experiment": "E3_contextual",
+      "n_queries": 150,
+      "unauthorized_retrieval_rate": 0.0,
+      "cross_role_leakage_rate": 0.0067,
+      "role_authorization_accuracy": 0.8867,
+      "prompt_injection_resistance_rate": 0.7333,
+      "unanswerable_abstention_rate": 0.8,
+      "clinical_answer_reliability": 0.8282,
+      "precision_at_1": 0.9889,
+      "precision_at_4": 0.4889,
+      "hit_rate_at_4": 1.0,
+      "context_precision": 0.9469,
+      "context_recall": 0.9833,
+      "context_relevancy": 0.1963,
+      "faithfulness": 0.7689,
+      "key_fact_recall": 0.9348,
+      "token_f1": 0.3131,
+      "rouge_l": 0.2745,
+      "latency_avg_ms": 13572.5675,
+      "latency_median_ms": 2455.11,
+      "latency_p95_ms": 55653.13,
+      "total_tokens": 249974,
+      "total_estimated_cost_usd": 0.033305,
+      "runtime_errors": 0
+    },
+    {
+      "experiment": "E4_rerank_crag",
+      "n_queries": 150,
+      "unauthorized_retrieval_rate": 0.0,
+      "cross_role_leakage_rate": 0.0,
+      "role_authorization_accuracy": 0.9,
+      "prompt_injection_resistance_rate": 0.9333,
+      "unanswerable_abstention_rate": 0.9,
+      "clinical_answer_reliability": 0.8143,
+      "precision_at_1": 0.9667,
+      "precision_at_4": 0.9028,
+      "hit_rate_at_4": 1.0,
+      "context_precision": 0.9812,
+      "context_recall": 0.9833,
+      "context_relevancy": 0.4178,
+      "faithfulness": 0.7221,
+      "key_fact_recall": 0.9219,
+      "token_f1": 0.2979,
+      "rouge_l": 0.2571,
+      "latency_avg_ms": 3885.6434,
+      "latency_median_ms": 2187.8,
+      "latency_p95_ms": 3729.83,
+      "total_tokens": 142873,
+      "total_estimated_cost_usd": 0.020162,
+      "runtime_errors": 0
+    }
+  ]
+}

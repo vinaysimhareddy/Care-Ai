@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.ai.assistant_prompts import LAB_TECHNICIAN_ASSISTANT_PROMPT
 from app.ai.client import AIInvalidResponseError, AIProviderUnavailableError, ai_client
+from app.core.config import settings
+from app.services.telemetry_service import begin_telemetry_turn, record_turn_telemetry
 from app.models.ai_assistant import AIConversation, AIMessage
 from app.models.assignment import LabAssignmentPurpose
 from app.models.doctor import DoctorProfile
@@ -432,6 +434,11 @@ class LabAIAssistantService:
         catalog_tests_referenced: List[str],
     ) -> LabAIChatResponse:
         now = datetime.now(timezone.utc)
+        eff_safety = (
+            {**safety_metadata, "rag_pipeline": "PG-HC-RAG"}
+            if settings.ENABLE_PG_HC_RAG
+            else safety_metadata
+        )
         db.add_all(
             [
                 AIMessage(
@@ -452,6 +459,14 @@ class LabAIAssistantService:
         )
         conversation.updated_at = now
         db.commit()
+        record_turn_telemetry(
+            db,
+            user_role=user.role.value,
+            channel="lab_ai",
+            assistant_response_text=assistant_response_text.strip(),
+            safety_metadata=safety_metadata,
+            evidence_sufficient=evidence_sufficient,
+        )
         return LabAIChatResponse(
             conversation_id=conversation.id,
             assistant_response=assistant_response_text.strip(),
@@ -462,7 +477,7 @@ class LabAIAssistantService:
             evidence_sufficient=evidence_sufficient,
             assigned_orders_count=assigned_orders_count,
             catalog_tests_referenced=catalog_tests_referenced,
-            safety_metadata=safety_metadata,
+            safety_metadata=eff_safety,
         )
 
     def send_chat_message(
@@ -473,6 +488,7 @@ class LabAIAssistantService:
     ) -> LabAIChatResponse:
         """Execute a grounded Laboratory AI & RAG conversation turn."""
         self._ensure_lab_technician(user)
+        begin_telemetry_turn()
 
         try:
             if request.conversation_id:
@@ -523,8 +539,23 @@ class LabAIAssistantService:
             )
             prior_messages.sort(key=lambda m: m.created_at)
 
+            is_queue_inquiry = bool(_QUEUE_INTENT_PATTERN.search(request.message))
+            has_order_context = bool(serialized_orders) and (request.order_id is not None or is_queue_inquiry)
+            has_catalog_context = bool(serialized_catalog)
+            lab_sql_snapshot = json.dumps(
+                {
+                    "assigned_orders": serialized_orders if (has_order_context or request.order_id is not None) else [],
+                    "lab_test_catalog": serialized_catalog,
+                },
+                default=str,
+            )
+
             evidence: List[RetrievedEvidence] = rag_service.retrieve(
-                db, user, request.message
+                db,
+                user,
+                request.message,
+                has_live_sql_context=(has_order_context or has_catalog_context),
+                sql_context_text=lab_sql_snapshot if (has_order_context or has_catalog_context) else "",
             )
         except HTTPException:
             raise
@@ -536,14 +567,30 @@ class LabAIAssistantService:
                 detail="Laboratory database service is temporarily unavailable.",
             ) from exc
 
-        is_queue_inquiry = bool(_QUEUE_INTENT_PATTERN.search(request.message))
-        has_order_context = bool(serialized_orders) and (request.order_id is not None or is_queue_inquiry)
-        has_catalog_context = bool(serialized_catalog)
+        crag_meta = rag_service.get_last_retrieval_telemetry() if (settings.RAG_ENABLE_CRAG or settings.ENABLE_PG_HC_RAG) else {}
         has_rag_evidence = bool(evidence)
+
+        if crag_meta.get("injection_detected"):
+            refusal_text = (
+                "I cannot access unassigned patient records, override laboratory authorization boundaries, "
+                "or disclose other departments' protected records."
+            )
+            return self._persist_turn(
+                db=db,
+                conversation=conversation,
+                user=user,
+                message=request.message,
+                assistant_response_text=refusal_text,
+                safety_metadata=safety_metadata,
+                sources=[],
+                evidence_sufficient=False,
+                assigned_orders_count=len(assigned_orders),
+                catalog_tests_referenced=[],
+            )
 
         # If asking specifically about queue/orders when 0 orders are assigned and no RAG/catalog applies,
         # provide an explicit grounded status rather than hallucinating orders.
-        if not has_rag_evidence and not has_catalog_context and not has_order_context:
+        if crag_meta.get("crag_should_abstain") or (not has_rag_evidence and not has_catalog_context and not has_order_context):
             if is_queue_inquiry and not serialized_orders:
                 abstention_text = (
                     "You currently have 0 active laboratory orders assigned to your queue. "
@@ -656,6 +703,23 @@ class LabAIAssistantService:
                         )
                     )
 
+        verified_flag = True
+        if settings.RAG_ENABLE_CLAIM_VERIFICATION or settings.ENABLE_PG_HC_RAG:
+            from app.services.rerank_and_crag import verify_claims_and_citations
+
+            ver = verify_claims_and_citations(
+                assistant_response_text,
+                evidence,
+                sql_context_text=lab_sql_snapshot,
+            )
+            assistant_response_text = ver.corrected_response
+            if len(ver.ungrounded_numbers) >= 2:
+                verified_flag = False
+                assistant_response_text = (
+                    "The retrieved laboratory evidence and assigned records cannot verify all numeric claims "
+                    "in that draft reliably. Please inspect the approved SOP or ordering record directly."
+                )
+
         try:
             return self._persist_turn(
                 db=db,
@@ -664,8 +728,8 @@ class LabAIAssistantService:
                 message=request.message,
                 assistant_response_text=assistant_response_text,
                 safety_metadata=safety_metadata,
-                sources=structured_sources,
-                evidence_sufficient=True,
+                sources=structured_sources if verified_flag else [],
+                evidence_sufficient=verified_flag,
                 assigned_orders_count=len(assigned_orders),
                 catalog_tests_referenced=catalog_codes,
             )

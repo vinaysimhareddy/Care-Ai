@@ -58,6 +58,20 @@ class Settings(BaseSettings):
     AI_MODEL_NAME: str = os.getenv("AI_MODEL_NAME", "gemini-3.5-flash-lite")
     RAG_EMBEDDING_MODEL: str = "gemini-embedding-001"
 
+    # PG-HC-RAG Feature Flags & Telemetry (additive; defaults preserve baseline RAG)
+    RAG_PIPELINE_CONFIG: str = os.getenv("RAG_PIPELINE_CONFIG", "E1_baseline")
+    RAG_RETRIEVAL_MODE: str = os.getenv("RAG_RETRIEVAL_MODE", "dense")
+    RAG_ENABLE_CONTEXTUAL_CHUNKING: bool = os.getenv("RAG_ENABLE_CONTEXTUAL_CHUNKING", "false").lower() == "true"
+    RAG_ENABLE_QUERY_NORMALIZATION: bool = os.getenv("RAG_ENABLE_QUERY_NORMALIZATION", "false").lower() == "true"
+    RAG_ENABLE_PARENT_CHILD: bool = os.getenv("RAG_ENABLE_PARENT_CHILD", "false").lower() == "true"
+    RAG_ENABLE_MULTI_QUERY: bool = os.getenv("RAG_ENABLE_MULTI_QUERY", "false").lower() == "true"
+    RAG_ENABLE_HYDE: bool = os.getenv("RAG_ENABLE_HYDE", "false").lower() == "true"
+    RAG_ENABLE_RERANKING: bool = os.getenv("RAG_ENABLE_RERANKING", "false").lower() == "true"
+    RAG_ENABLE_CRAG: bool = os.getenv("RAG_ENABLE_CRAG", "false").lower() == "true"
+    RAG_ENABLE_CLAIM_VERIFICATION: bool = os.getenv("RAG_ENABLE_CLAIM_VERIFICATION", "false").lower() == "true"
+    ENABLE_RAG_TELEMETRY: bool = os.getenv("ENABLE_RAG_TELEMETRY", "false").lower() == "true"
+    ENABLE_PG_HC_RAG: bool = os.getenv("ENABLE_PG_HC_RAG", "false").lower() == "true"
+
     # Predefined Development Staff Provisioning (optional; used only in development)
     DEV_LAB_TECH_EMAIL: str = os.getenv("DEV_LAB_TECH_EMAIL", "")
     DEV_LAB_TECH_PASSWORD: str = os.getenv("DEV_LAB_TECH_PASSWORD", "")

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="420" viewBox="0 0 920 420" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+<text x="70" y="30" font-size="18" font-weight="bold" fill="#0f172a">Total Token Consumption (k tokens): live_150_e1_to_e4</text>
+<text x="70" y="50" font-size="12" fill="#475569">Live Gemini paired evaluation across all 5 roles (n=150 stratified queries, 0 errors)</text>
+<line x1="70" y1="335.0" x2="890" y2="335.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="62" y="339.0" text-anchor="end" font-size="11" fill="#64748b">0</text>
+<line x1="70" y1="284.0" x2="890" y2="284.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="62" y="288.0" text-anchor="end" font-size="11" fill="#64748b">58</text>
+<line x1="70" y1="233.0" x2="890" y2="233.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="62" y="237.0" text-anchor="end" font-size="11" fill="#64748b">115</text>
+<line x1="70" y1="182.0" x2="890" y2="182.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="62" y="186.0" text-anchor="end" font-size="11" fill="#64748b">173</text>
+<line x1="70" y1="131.0" x2="890" y2="131.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="62" y="135.0" text-anchor="end" font-size="11" fill="#64748b">231</text>
+<line x1="70" y1="80.0" x2="890" y2="80.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="62" y="84.0" text-anchor="end" font-size="11" fill="#64748b">288</text>
+<line x1="70" y1="80" x2="70" y2="335" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="70" y1="335" x2="890" y2="335" stroke="#94a3b8" stroke-width="1.2"/>
+<rect x="70" y="60" width="12" height="12" fill="#64748b" rx="2"/>
+<text x="87" y="70" font-size="11" fill="#334155">E1_baseline</text>
+<rect x="181" y="60" width="12" height="12" fill="#3b82f6" rx="2"/>
+<text x="198" y="70" font-size="11" fill="#334155">E2_hybrid</text>
+<rect x="278" y="60" width="12" height="12" fill="#0ea5e9" rx="2"/>
+<text x="295" y="70" font-size="11" fill="#334155">E3_contextual</text>
+<rect x="403" y="60" width="12" height="12" fill="#10b981" rx="2"/>
+<text x="420" y="70" font-size="11" fill="#334155">E4_rerank_crag</text>
+<rect x="428.0" y="113.8" width="24.0" height="221.2" fill="#64748b" rx="2"/>
+<text x="440.0" y="109.8" text-anchor="middle" font-size="9" fill="#334155">250</text>
+<rect x="454.0" y="113.3" width="24.0" height="221.7" fill="#3b82f6" rx="2"/>
+<text x="466.0" y="109.3" text-anchor="middle" font-size="9" fill="#334155">251</text>
+<rect x="480.0" y="114.0" width="24.0" height="221.0" fill="#0ea5e9" rx="2"/>
+<text x="492.0" y="110.0" text-anchor="middle" font-size="9" fill="#334155">250</text>
+<rect x="506.0" y="208.7" width="24.0" height="126.3" fill="#10b981" rx="2"/>
+<text x="518.0" y="204.7" text-anchor="middle" font-size="9" fill="#334155">143</text>
+<text x="480.0" y="355" text-anchor="middle" font-size="11" font-weight="bold" fill="#1e293b">Total Tokens (k)</text>
+</svg>

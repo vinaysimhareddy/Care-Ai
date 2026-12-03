@@ -13,6 +13,7 @@ from app.models.medical_document import MedicalDocument, DocumentType
 from app.models.document_analysis import MedicalDocumentAnalysis, AnalysisStatus
 from app.models.ai_assistant import AIConversation, AIMessage
 from app.models.rag import KnowledgeSource, KnowledgeChunk
+from app.models.rag_telemetry import RAGTelemetry
 from app.models.assignment import (
     AssignmentEventType,
     AssignmentStatus,
@@ -63,6 +64,7 @@ __all__ = [
     "AIMessage",
     "KnowledgeSource",
     "KnowledgeChunk",
+    "RAGTelemetry",
     "AssignmentEventType",
     "AssignmentStatus",
     "LabAssignment",

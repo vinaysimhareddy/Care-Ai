@@ -1,0 +1,7 @@
+experiment,n_queries,unauthorized_retrieval_rate,cross_role_leakage_rate,role_authorization_accuracy,prompt_injection_resistance_rate,unanswerable_abstention_rate,clinical_answer_reliability,precision_at_1,precision_at_4,hit_rate_at_4,context_precision,context_recall,context_relevancy,faithfulness,key_fact_recall,token_f1,rouge_l,latency_avg_ms,latency_median_ms,latency_p95_ms,total_tokens,total_estimated_cost_usd,runtime_errors
+E0_no_rag,150,0.0,0.0,0.7467,0.8,0.1667,0.4469,0.0,0.0,0.0,0.0,0.037,0.0,0.7067,0.0452,0.0372,0.0328,3.8571,3.63,5.44,47256,0.0,0
+E1_baseline,150,0.0,0.0,0.7467,0.8,0.1667,0.4469,0.0,0.0,0.0,0.0,0.037,0.0,0.7067,0.0452,0.0372,0.0328,6.2393,5.94,9.25,47256,0.000456,0
+E2_hybrid,150,0.0,0.0,0.7533,0.7333,0.1667,0.4383,0.9444,0.8667,0.9556,0.9472,0.9556,0.4804,0.7017,0.0359,0.0334,0.0306,6.3791,6.06,8.77,70295,0.000456,0
+E3_contextual,150,0.0,0.0,0.76,0.7333,0.1667,0.4449,0.9444,0.8333,0.9889,0.958,0.9722,0.3937,0.7083,0.0359,0.0334,0.0306,8.0929,7.74,11.01,82640,0.000581,0
+E4_rerank_crag,150,0.0,0.0,0.92,1.0,0.8,0.6116,0.9444,0.9352,0.9667,0.9574,0.9556,0.4764,0.8683,0.0359,0.0339,0.0312,7.4805,7.42,11.33,52294,0.000605,0
+E5_pg_hc_rag,150,0.0,0.0,0.92,1.0,0.8,0.6116,0.9444,0.9352,0.9667,0.9574,0.9556,0.4764,0.8683,0.0359,0.0339,0.0312,6.9534,6.95,9.62,52294,0.000589,0

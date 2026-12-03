@@ -63,4 +63,11 @@ Thumbs.db
 # Uploads & Temp
 uploads/
 backend/uploads/
+*.log
+*.tmp
+*_checkpoint.json
+*_checkpoint.tmp
+backend/app/evaluation/reports/ablation/raw/
+playwright-report/
+test-results/
 

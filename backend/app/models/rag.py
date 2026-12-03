@@ -66,7 +66,10 @@ class KnowledgeChunk(Base, TimeStampedModel):
         nullable=False,
     )
     chunk_index = Column(Integer, nullable=False)
+    parent_chunk_index = Column(Integer, nullable=True)
+    chunk_role = Column(String(24), nullable=False, default="standard", server_default=text("'standard'"))
     section = Column(String(255), nullable=True)
+    context_prefix = Column(Text, nullable=True)
     content = Column(Text, nullable=False)
     embedding = Column(JSON, nullable=False)
     embedding_model = Column(String(120), nullable=False)

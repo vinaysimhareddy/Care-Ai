@@ -2,13 +2,16 @@
 import os
 import re
 import json
+import time
 import logging
+from contextvars import ContextVar
 from typing import Optional, Dict, Any, List
 from app.core.config import settings
 from app.models.user import UserRole
 from app.ai.clinical_engine import clinical_engine
 
 logger = logging.getLogger("healthcare.ai.client")
+_TELEMETRY_CTX: ContextVar[Dict[str, Any]] = ContextVar("careai_ai_client_telemetry", default={})
 
 
 class AIProviderUnavailableError(Exception):
@@ -27,6 +30,19 @@ class AIClient:
     def __init__(self) -> None:
         self.provider = (settings.AI_PROVIDER or "gemini").lower()
         self._runtime_gemini_key: Optional[str] = None
+
+    def reset_telemetry(self) -> None:
+        """Clear thread/request-local LLM and embedding telemetry."""
+        _TELEMETRY_CTX.set({})
+
+    def get_last_telemetry(self) -> Dict[str, Any]:
+        """Return anonymized token, model, and latency metadata from recent AI calls."""
+        return dict(_TELEMETRY_CTX.get() or {})
+
+    def _update_telemetry(self, **updates: Any) -> None:
+        cur = dict(_TELEMETRY_CTX.get() or {})
+        cur.update(updates)
+        _TELEMETRY_CTX.set(cur)
 
     def set_gemini_key(self, key: Optional[str]) -> None:
         """Dynamically set or update Gemini API key at runtime."""
@@ -163,6 +179,7 @@ class AIClient:
             from google import genai
             from google.genai import types
 
+            t0 = time.perf_counter()
             client = genai.Client(api_key=key)
             response = client.models.embed_content(
                 model=settings.RAG_EMBEDDING_MODEL,
@@ -172,9 +189,24 @@ class AIClient:
                     output_dimensionality=768,
                 ),
             )
+            emb_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             embeddings = [list(item.values or []) for item in response.embeddings or []]
             if len(embeddings) != len(texts) or any(not vector for vector in embeddings):
                 raise AIInvalidResponseError("Gemini returned an invalid embedding response.")
+            emb_meta = getattr(response, "metadata", None)
+            billable_chars = getattr(emb_meta, "billable_character_count", None) if emb_meta else None
+            # Approximate embedding tokens if provider omits token count (~4 chars/token)
+            est_emb_tokens = (
+                int((billable_chars or sum(len(t) for t in texts)) / 4)
+                if texts
+                else 0
+            )
+            prev = self.get_last_telemetry()
+            self._update_telemetry(
+                embedding_model=settings.RAG_EMBEDDING_MODEL,
+                embedding_ms=round(float(prev.get("embedding_ms", 0.0)) + emb_ms, 2),
+                embedding_tokens=int(prev.get("embedding_tokens", 0)) + est_emb_tokens,
+            )
             return embeddings
         except (AIProviderUnavailableError, AIInvalidResponseError):
             raise
@@ -219,14 +251,29 @@ class AIClient:
                     automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
                 )
 
+                t0 = time.perf_counter()
                 response = client.models.generate_content(
                     model=model,
                     contents=user_prompt,
                     config=config,
                 )
+                gen_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
                 if not response or not response.text:
                     raise AIInvalidResponseError(f"Empty response returned by Gemini model '{model}'.")
+
+                usage = getattr(response, "usage_metadata", None)
+                prompt_toks = int(getattr(usage, "prompt_token_count", 0) or 0) if usage else 0
+                comp_toks = int(getattr(usage, "candidates_token_count", 0) or 0) if usage else 0
+                total_toks = int(getattr(usage, "total_token_count", 0) or 0) if usage else (prompt_toks + comp_toks)
+                self._update_telemetry(
+                    model_name=model,
+                    generation_ms=gen_ms,
+                    prompt_tokens=prompt_toks,
+                    completion_tokens=comp_toks,
+                    total_tokens=total_toks,
+                    fallback_used=(model != preferred_model),
+                )
 
                 return response.text.strip()
 
@@ -295,17 +342,31 @@ class AIClient:
                 payload["response_format"] = {"type": "json_object"}
 
             with httpx.Client(timeout=30.0) as http_client:
+                t0 = time.perf_counter()
                 res = http_client.post(
                     "https://api.openai.com/v1/chat/completions",
                     headers=headers,
                     json=payload,
                 )
+                gen_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 if res.status_code != 200:
                     raise AIProviderUnavailableError(f"OpenAI error status: {res.status_code}")
                 data = res.json()
                 content = data["choices"][0]["message"]["content"]
                 if not content:
                     raise AIInvalidResponseError("Empty response from OpenAI.")
+                usage = data.get("usage") or {}
+                prompt_toks = int(usage.get("prompt_tokens", 0) or 0)
+                comp_toks = int(usage.get("completion_tokens", 0) or 0)
+                total_toks = int(usage.get("total_tokens", prompt_toks + comp_toks) or 0)
+                self._update_telemetry(
+                    model_name=payload["model"],
+                    generation_ms=gen_ms,
+                    prompt_tokens=prompt_toks,
+                    completion_tokens=comp_toks,
+                    total_tokens=total_toks,
+                    fallback_used=False,
+                )
                 return content.strip()
 
         except (AIProviderUnavailableError, AIInvalidResponseError):

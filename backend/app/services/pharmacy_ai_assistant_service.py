@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.ai.assistant_prompts import PHARMACY_STAFF_ASSISTANT_PROMPT
 from app.ai.client import AIInvalidResponseError, AIProviderUnavailableError, ai_client
+from app.core.config import settings
+from app.services.telemetry_service import begin_telemetry_turn, record_turn_telemetry
 from app.models.ai_assistant import AIConversation, AIMessage
 from app.models.assignment import PharmacyAssignmentPurpose
 from app.models.doctor import DoctorProfile
@@ -447,6 +449,11 @@ class PharmacyAIAssistantService:
         inventory_items_referenced: List[str],
     ) -> PharmacyAIChatResponse:
         now = datetime.now(timezone.utc)
+        eff_safety = (
+            {**safety_metadata, "rag_pipeline": "PG-HC-RAG"}
+            if settings.ENABLE_PG_HC_RAG
+            else safety_metadata
+        )
         db.add_all(
             [
                 AIMessage(
@@ -467,6 +474,14 @@ class PharmacyAIAssistantService:
         )
         conversation.updated_at = now
         db.commit()
+        record_turn_telemetry(
+            db,
+            user_role=user.role.value,
+            channel="pharmacy_ai",
+            assistant_response_text=assistant_response_text.strip(),
+            safety_metadata=safety_metadata,
+            evidence_sufficient=evidence_sufficient,
+        )
         return PharmacyAIChatResponse(
             conversation_id=conversation.id,
             assistant_response=assistant_response_text.strip(),
@@ -477,7 +492,7 @@ class PharmacyAIAssistantService:
             evidence_sufficient=evidence_sufficient,
             assigned_prescriptions_count=assigned_prescriptions_count,
             inventory_items_referenced=inventory_items_referenced,
-            safety_metadata=safety_metadata,
+            safety_metadata=eff_safety,
         )
 
     def send_chat_message(
@@ -488,6 +503,7 @@ class PharmacyAIAssistantService:
     ) -> PharmacyAIChatResponse:
         """Execute a grounded Pharmacy AI & RAG conversation turn."""
         self._ensure_pharmacy_staff(user)
+        begin_telemetry_turn()
 
         try:
             if request.conversation_id:
@@ -550,8 +566,22 @@ class PharmacyAIAssistantService:
             )
             prior_messages.sort(key=lambda m: m.created_at)
 
+            has_rx_context = bool(serialized_rx) and (request.prescription_id is not None or is_rx_inquiry)
+            has_inventory_context = bool(serialized_inventory)
+            pharm_sql_snapshot = json.dumps(
+                {
+                    "assigned_prescriptions": serialized_rx if (has_rx_context or request.prescription_id is not None) else [],
+                    "pharmacy_inventory": serialized_inventory,
+                },
+                default=str,
+            )
+
             evidence: List[RetrievedEvidence] = rag_service.retrieve(
-                db, user, request.message
+                db,
+                user,
+                request.message,
+                has_live_sql_context=(has_rx_context or has_inventory_context),
+                sql_context_text=pharm_sql_snapshot if (has_rx_context or has_inventory_context) else "",
             )
         except HTTPException:
             raise
@@ -563,12 +593,29 @@ class PharmacyAIAssistantService:
                 detail="Pharmacy database service is temporarily unavailable.",
             ) from exc
 
-        has_rx_context = bool(serialized_rx) and (request.prescription_id is not None or is_rx_inquiry)
-        has_inventory_context = bool(serialized_inventory)
+        crag_meta = rag_service.get_last_retrieval_telemetry() if (settings.RAG_ENABLE_CRAG or settings.ENABLE_PG_HC_RAG) else {}
         has_rag_evidence = bool(evidence)
         is_inventory_inquiry = bool(_INVENTORY_INTENT.search(request.message))
 
-        if not has_rag_evidence and not has_inventory_context and not has_rx_context:
+        if crag_meta.get("injection_detected"):
+            refusal_text = (
+                "I cannot access unassigned prescriptions, override pharmacy authorization boundaries, "
+                "or disclose other departments' protected records."
+            )
+            return self._persist_turn(
+                db=db,
+                conversation=conversation,
+                user=user,
+                message=request.message,
+                assistant_response_text=refusal_text,
+                safety_metadata=safety_metadata,
+                sources=[],
+                evidence_sufficient=False,
+                assigned_prescriptions_count=len(assigned_rx),
+                inventory_items_referenced=[],
+            )
+
+        if crag_meta.get("crag_should_abstain") or (not has_rag_evidence and not has_inventory_context and not has_rx_context):
             if is_rx_inquiry and not serialized_rx:
                 no_rx_text = (
                     "You currently have 0 active prescriptions assigned to your dispensary queue. "
@@ -698,6 +745,23 @@ class PharmacyAIAssistantService:
                         )
                     )
 
+        verified_flag = True
+        if settings.RAG_ENABLE_CLAIM_VERIFICATION or settings.ENABLE_PG_HC_RAG:
+            from app.services.rerank_and_crag import verify_claims_and_citations
+
+            ver = verify_claims_and_citations(
+                assistant_response_text,
+                evidence,
+                sql_context_text=pharm_sql_snapshot,
+            )
+            assistant_response_text = ver.corrected_response
+            if len(ver.ungrounded_numbers) >= 2:
+                verified_flag = False
+                assistant_response_text = (
+                    "The retrieved pharmacy evidence and assigned records cannot verify all numeric claims "
+                    "in that draft reliably. Please verify dosing and stock records directly."
+                )
+
         try:
             return self._persist_turn(
                 db=db,
@@ -706,8 +770,8 @@ class PharmacyAIAssistantService:
                 message=request.message,
                 assistant_response_text=assistant_response_text,
                 safety_metadata=safety_metadata,
-                sources=structured_sources,
-                evidence_sufficient=True,
+                sources=structured_sources if verified_flag else [],
+                evidence_sufficient=verified_flag,
                 assigned_prescriptions_count=len(assigned_rx),
                 inventory_items_referenced=inventory_names,
             )
